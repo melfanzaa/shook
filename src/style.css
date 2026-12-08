@@ -2051,3 +2051,103 @@ dialog::backdrop {
   outline: 2px solid var(--ink);
   outline-offset: 1px;
 }
+
+/* ---------- Themes ---------- */
+.themes {
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+}
+.optional {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.theme-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-theme span {
+  min-height: 2.5rem;
+  padding: 0 14px;
+}
+.chip-theme span::before {
+  display: none;
+}
+.chip-new {
+  min-height: 2.5rem;
+  padding: 0 14px;
+  border: 1px dashed rgba(31, 36, 33, 0.28);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.chip-new[hidden] {
+  display: none;
+}
+.chip-new:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.theme-new {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.theme-new[hidden] {
+  display: none;
+}
+.theme-new input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 14px;
+  border: 1px solid rgba(31, 36, 33, 0.16);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.theme-new input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.theme-new .pill {
+  min-height: 2.75rem;
+  padding: 0 18px;
+}
+#themeError:empty {
+  display: none;
+}
+
+/* With themes the jar's filter row scrolls sideways instead of wrapping. */
+.jar-filter.has-themes {
+  min-width: 0; /* a fieldset otherwise grows to fit all its chips */
+  justify-content: safe center;
+  margin-inline: -20px;
+  padding: 2px 20px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
+.jar-filter.has-themes::-webkit-scrollbar {
+  display: none;
+}
+.jar-filter .jf {
+  flex: none;
+}
+.jf-sep {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(31, 36, 33, 0.14);
+}

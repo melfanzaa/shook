@@ -47,17 +47,56 @@ const countText = (n) =>
 // The platform the jar is focused on ('' = all), remembered between visits.
 const FOCUS = 'shook:focus';
 let focus = localStorage.getItem(FOCUS) ?? '';
+// Focus is a platform ("X") or a theme ("#Story").
+const focusMatch = (i) => !focus || (focus.startsWith('#') ? i.pillar === focus.slice(1) : i.platform === focus);
+const focusLabel = () => (focus.startsWith('#') ? focus.slice(1) : focus);
+
 function renderCount() {
   const planBtn = $('planWeek');
   if (planBtn) planBtn.hidden = ideas.length === 0;
+  renderJarThemes();
   if (!focus) {
     countEl.textContent = countText(ideas.length);
     return;
   }
-  const n = ideas.filter((i) => i.platform === focus).length;
+  const n = ideas.filter(focusMatch).length;
   countEl.textContent = n
-    ? `${n} ${focus} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} of ${ideas.length}`
-    : `No ${focus} ideas in the jar`;
+    ? `${n} ${focusLabel()} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} of ${ideas.length}`
+    : `No ${focusLabel()} ideas in the jar`;
+}
+
+// Themes used by ideas in the jar join the filter row, after the platforms.
+let jarThemesKey = null;
+function renderJarThemes() {
+  const used = [...new Set(ideas.map((i) => i.pillar).filter(Boolean))];
+  if (focus.startsWith('#') && !used.includes(focus.slice(1))) used.push(focus.slice(1));
+  used.sort((a, b) => a.localeCompare(b));
+  const key = used.join('\n');
+  if (key === jarThemesKey) return;
+  jarThemesKey = key;
+  const row = $('jarFilter');
+  row.querySelectorAll('.jf-theme, .jf-sep').forEach((el) => el.remove());
+  row.classList.toggle('has-themes', used.length > 0);
+  if (!used.length) return;
+  const sep = document.createElement('span');
+  sep.className = 'jf-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  row.append(
+    sep,
+    ...used.map((p) => {
+      const label = document.createElement('label');
+      label.className = 'jf jf-all jf-theme';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'jarFilter';
+      input.value = `#${p}`;
+      input.checked = focus === `#${p}`;
+      const span = document.createElement('span');
+      span.textContent = p;
+      label.append(input, span);
+      return label;
+    })
+  );
 }
 const say = (msg) => {
   // Clearing first makes a repeated message announce again.
@@ -142,6 +181,8 @@ async function init() {
   scene.setIdeas(ideas, { settle: true });
   renderCount();
   renderWall();
+  setFocus(focus);
+  document.fonts?.ready.then(showChosenChip); // chips widen once the font arrives
   if (firstRun && ideas.length) hint.textContent = tipShake();
   if (location.hash === '#wall') setView(true, { instant: true });
   const shared = takeShared();
@@ -178,15 +219,27 @@ function setFocus(p) {
   focus = p;
   localStorage.setItem(FOCUS, p);
   scene.setFocus(p);
-  jarFilter.querySelector(`input[value="${p}"]`).checked = true;
   renderCount();
+  const input = [...jarFilter.querySelectorAll('input')].find((i) => i.value === p);
+  if (input) input.checked = true;
+  showChosenChip();
+}
+
+// In a sideways-scrolling row, keep the chosen chip in view (only the row moves).
+function showChosenChip() {
+  const row = jarFilter;
+  const chip = row.querySelector('input:checked')?.closest('label');
+  if (!chip || row.scrollWidth <= row.clientWidth) return;
+  const r = chip.getBoundingClientRect(), rr = row.getBoundingClientRect();
+  if (r.right > rr.right - 16) row.scrollLeft += r.right - rr.right + 24;
+  else if (r.left < rr.left + 16) row.scrollLeft -= rr.left - r.left + 24;
 }
 jarFilter.addEventListener('change', (e) => {
   setFocus(e.target.value);
   if (!scene.revealed) showHome();
-  say(focus ? `Only ${focus} ideas come out. ${countEl.textContent}.` : `All ideas. ${countEl.textContent}.`);
+  say(focus ? `Only ${focusLabel()} ideas come out. ${countEl.textContent}.` : `All ideas. ${countEl.textContent}.`);
 });
-if (!['', 'X', 'Threads', 'Instagram', 'TikTok'].includes(focus)) focus = '';
+if (!['', 'X', 'Threads', 'Instagram', 'TikTok'].includes(focus) && !/^#./.test(focus)) focus = '';
 setFocus(focus);
 
 /* ---------- states: home or a note in front of the jar ---------- */
@@ -289,7 +342,7 @@ $('dustGo').addEventListener('click', async () => {
 async function revealOne(id) {
   if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
   if (!id && !scene.matching().length) {
-    hint.textContent = focus ? `No ${focus} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
+    hint.textContent = focus ? `No ${focusLabel()} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
     return;
   }
   const slip = await scene.reveal(id);
@@ -301,7 +354,7 @@ async function revealOne(id) {
 
 $('shake').addEventListener('click', () => {
   if (!scene.matching().length) {
-    hint.textContent = focus ? `No ${focus} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
+    hint.textContent = focus ? `No ${focusLabel()} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
     return;
   }
   scene.shake();
@@ -381,8 +434,88 @@ function openIdeaSheet(idea = null, { text = '' } = {}) {
   const platform = idea?.platform ?? localStorage.getItem(LAST_PLATFORM);
   const radio = addForm.querySelector(`input[value="${platform}"]`);
   if (radio) radio.checked = true;
+  renderThemes(idea?.pillar ?? '');
+  $('themeNew').hidden = true;
+  $('themeError').textContent = '';
   openDialog(addSheet);
 }
+
+/* Themes (content pillars): an optional label per idea. A few to start,
+   your own added from the sheet, kept in localStorage. */
+const PILLARS = 'shook:pillars';
+const DEFAULT_PILLARS = ['Story', 'Tips', 'Opinion', 'Behind the scenes'];
+const MAX_PILLARS = 12;
+
+function savedPillars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PILLARS));
+    if (Array.isArray(v)) return v.filter((x) => typeof x === 'string' && x.trim());
+  } catch {}
+  return [...DEFAULT_PILLARS];
+}
+const samePillar = (a, b) => a.toLowerCase() === b.toLowerCase();
+function pillarList() {
+  const out = savedPillars();
+  for (const i of [...ideas, ...pinned, ...done]) {
+    if (i.pillar && !out.some((p) => samePillar(p, i.pillar))) out.push(i.pillar);
+  }
+  return out;
+}
+
+function renderThemes(selected = '') {
+  const list = $('themeList');
+  const opt = (value, label) => {
+    const l = document.createElement('label');
+    l.className = 'chip chip-theme';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'pillar';
+    input.value = value;
+    input.checked = value === selected;
+    const span = document.createElement('span');
+    span.textContent = label;
+    l.append(input, span);
+    return l;
+  };
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'chip-new';
+  more.textContent = '+ New theme';
+  more.setAttribute('aria-expanded', 'false');
+  more.setAttribute('aria-controls', 'themeNew');
+  more.hidden = pillarList().length >= MAX_PILLARS;
+  more.addEventListener('click', () => {
+    $('themeNew').hidden = false;
+    more.setAttribute('aria-expanded', 'true');
+    $('themeInput').value = '';
+    $('themeInput').focus();
+  });
+  list.replaceChildren(opt('', 'None'), ...pillarList().map((p) => opt(p, p)), more);
+}
+
+function addTheme() {
+  const name = $('themeInput').value.replace(/\s+/g, ' ').trim();
+  const err = $('themeError');
+  if (!name) {
+    err.textContent = 'Give the theme a name.';
+    $('themeInput').focus();
+    return;
+  }
+  const existing = pillarList().find((p) => samePillar(p, name));
+  if (!existing) localStorage.setItem(PILLARS, JSON.stringify([...savedPillars(), name]));
+  err.textContent = '';
+  $('themeNew').hidden = true;
+  renderThemes(existing ?? name);
+  [...$('themeList').querySelectorAll('input')].find((i) => i.checked)?.focus();
+  say(existing ? `${existing} selected.` : `Theme ${name} added and selected.`);
+}
+$('themeAdd').addEventListener('click', addTheme);
+$('themeInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault(); // not the sheet's submit
+    addTheme();
+  }
+});
 
 $('add').addEventListener('click', () => {
   if (scene.busy || scene.revealed) return;
@@ -469,11 +602,12 @@ addForm.addEventListener('submit', async (e) => {
     return;
   }
   const platform = new FormData(addForm).get('platform');
+  const pillar = new FormData(addForm).get('pillar') || null;
   if (editing) {
     let idea;
     try {
       // An edited example is yours now: it stays across visits.
-      idea = await updateIdea(editing.id, { text, platform, sample: false });
+      idea = await updateIdea(editing.id, { text, platform, pillar, sample: false });
     } catch {
       setError("Couldn't save. Try again.");
       return;
@@ -489,7 +623,7 @@ addForm.addEventListener('submit', async (e) => {
   localStorage.setItem(LAST_PLATFORM, platform);
   let idea;
   try {
-    idea = await addIdea({ text, platform });
+    idea = await addIdea({ text, platform, pillar });
   } catch {
     setError("Couldn't save. Try again.");
     return;
@@ -548,7 +682,7 @@ function wallNote(idea) {
   text.textContent = idea.text;
   const meta = document.createElement('span');
   meta.className = 'wn-meta';
-  meta.textContent = `${idea.platform} · ${formatFor(idea.platform).name}`;
+  meta.textContent = `${idea.platform} · ${idea.pillar ?? formatFor(idea.platform).name}`;
   b.append(text, meta);
   b.addEventListener('click', () => openBrief(idea, { from: b }));
   li.append(b);
@@ -1276,7 +1410,7 @@ shuffleBtn.addEventListener('click', () => shuffleHooks());
 function fillBrief(idea) {
   const f = formatFor(idea.platform);
   const brief = { ...emptyBrief(), ...idea.brief };
-  $('briefFormat').textContent = `${idea.platform} · ${f.name}`;
+  $('briefFormat').textContent = `${idea.platform} · ${f.name}${idea.pillar ? ` · ${idea.pillar}` : ''}`;
   $('briefIdea').textContent = idea.text;
   $('qHook').textContent = f.questions.hook;
   $('qPoints').textContent = f.questions.points;
@@ -1335,7 +1469,7 @@ async function makeCopyFor(platform) {
   const hook = fields.hook.value.trim();
   let copy;
   try {
-    copy = await addIdea({ text: src.text, platform, from: src.id, brief: { hook } });
+    copy = await addIdea({ text: src.text, platform, pillar: src.pillar, from: src.id, brief: { hook } });
   } catch {
     briefSaved.textContent = "Couldn't make the copy. Try again.";
     return;
@@ -1750,7 +1884,7 @@ async function briefImage(idea, b) {
     const inner = NW - PAD * 2;
     let y = PAD + 8;
     ctx.font = sans(26 * k);
-    blocks.push({ font: sans(26 * k), color: 'rgba(43,43,43,0.6)', lines: [`${idea.platform} · ${f.name}`], lh: 34 * k, y });
+    blocks.push({ font: sans(26 * k), color: 'rgba(43,43,43,0.6)', lines: [`${idea.platform} · ${f.name}${idea.pillar ? ` · ${idea.pillar}` : ''}`], lh: 34 * k, y });
     y += 34 * k + 22 * k;
     ctx.font = hand(58 * k);
     const title = wrapText(ctx, idea.text, inner);
@@ -1943,7 +2077,15 @@ function doneRow(idea) {
 }
 
 function renderDone() {
-  const list = doneFilter === 'hit' ? done.filter((i) => i.result === 'hit') : doneFilter ? done.filter((i) => i.platform === doneFilter) : done;
+  renderDoneThemes();
+  const list =
+    doneFilter === 'hit'
+      ? done.filter((i) => i.result === 'hit')
+      : doneFilter.startsWith('#')
+        ? done.filter((i) => i.pillar === doneFilter.slice(1))
+        : doneFilter
+          ? done.filter((i) => i.platform === doneFilter)
+          : done;
   const thisWeek = startOfWeek(Date.now());
   const weekN = done.filter((i) => i.doneAt >= thisWeek).length;
   const hits = done.filter((i) => i.result === 'hit').length;
@@ -1990,10 +2132,37 @@ const RESULTS = [
 ];
 const resultName = (r) => RESULTS.find(([k]) => k === r)?.[1];
 
+// Themes used by posted ideas join the Posted filter, after the platforms.
+let doneThemesKey = null;
+function renderDoneThemes() {
+  const used = [...new Set(done.map((i) => i.pillar).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const key = used.join('\n');
+  if (key === doneThemesKey) return;
+  doneThemesKey = key;
+  const row = $('doneFilter');
+  row.querySelectorAll('.chip-theme').forEach((el) => el.remove());
+  if (doneFilter.startsWith('#') && !used.includes(doneFilter.slice(1))) doneFilter = '';
+  row.append(
+    ...used.map((p) => {
+      const l = document.createElement('label');
+      l.className = 'chip chip-all chip-theme';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'doneFilter';
+      input.value = `#${p}`;
+      input.checked = doneFilter === `#${p}`;
+      const span = document.createElement('span');
+      span.textContent = p;
+      l.append(input, span);
+      return l;
+    })
+  );
+}
+
 function doneMeta(idea) {
   const date = new Date(idea.doneAt).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
   const r = resultName(idea.result);
-  return `${idea.platform} · ${date}${r ? ` · ${r}` : ''}`;
+  return `${idea.platform}${idea.pillar ? ` · ${idea.pillar}` : ''} · ${date}${r ? ` · ${r}` : ''}`;
 }
 
 function resultPicker(idea) {
@@ -2047,7 +2216,7 @@ function resultPicker(idea) {
 async function doItAgain(idea, btn) {
   let fresh;
   try {
-    fresh = await addIdea({ text: idea.text, platform: idea.platform, from: idea.id });
+    fresh = await addIdea({ text: idea.text, platform: idea.platform, pillar: idea.pillar, from: idea.id });
   } catch {
     $('doneStatus').textContent = "Couldn't add it. Try again.";
     return;
@@ -2132,7 +2301,7 @@ function shuffled(list) {
 async function openPlan() {
   if (document.querySelector('dialog[open]') || scene.busy || scene.revealed) return;
   // The jar's platform filter limits what comes out here too.
-  const pool = focus ? ideas.filter((i) => i.platform === focus) : ideas;
+  const pool = focus ? ideas.filter(focusMatch) : ideas;
   const src = pool.length ? pool : ideas;
   if (!src.length) return;
   plan = { queue: shuffled(src), placed: [], busy: false };
@@ -2327,6 +2496,7 @@ function searchHit(idea, words) {
   const b = { ...emptyBrief(), ...idea.brief };
   const parts = [
     ['', idea.text],
+    ['Theme', idea.pillar ?? ''],
     ['Hook', b.hook],
     ...b.points.map((v, i) => [`Point ${i + 1}`, v]),
     ['CTA', b.cta],

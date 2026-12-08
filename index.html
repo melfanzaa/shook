@@ -179,6 +179,15 @@
             <input type="radio" name="platform" value="TikTok" /><span>TikTok</span>
           </label>
         </fieldset>
+        <fieldset class="themes" id="themes">
+          <legend class="field-label">Theme <span class="optional">(optional)</span></legend>
+          <div class="theme-list" id="themeList"></div>
+          <div class="theme-new" id="themeNew" hidden>
+            <input type="text" id="themeInput" maxlength="24" placeholder="e.g. Client stories" aria-label="New theme name" enterkeyhint="done" autocomplete="off" />
+            <button class="pill" type="button" id="themeAdd">Add</button>
+          </div>
+          <p class="field-error" id="themeError"></p>
+        </fieldset>
         <div class="sheet-actions">
           <button class="pill" type="button" id="addCancel">Cancel</button>
           <button class="pill primary" type="submit" id="addSubmit">Drop it in</button>

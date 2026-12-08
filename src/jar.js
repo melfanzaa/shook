@@ -270,6 +270,7 @@ export class JarScene {
       color: info.color,
       text: info.text,
       platform: info.platform,
+      pillar: info.pillar ?? null,
       fold: 0.3 + Math.random() * 0.12,
       flip: Math.random() < 0.5,
       ink: Math.random(),
@@ -404,7 +405,7 @@ export class JarScene {
     return clamp(Math.min(byWidth, byHeight), 1.2, 2.3);
   }
 
-  makeSlip({ id, text = '', platform = '', color = colorFor(platform), W, H }) {
+  makeSlip({ id, text = '', platform = '', pillar = null, color = colorFor(platform), W, H }) {
     W = W ?? 116 + Math.random() * 8;
     H = H ?? 44 + Math.random() * 4;
     const ctx = this.ctx;
@@ -414,7 +415,7 @@ export class JarScene {
     const lines = wrapText(ctx, text, W - 18, MAX_LINES);
     ctx.restore();
     H = Math.max(H, 31 + (lines.length - 1) * LINE_GAP);
-    return { id, x: 0, y: PRESENT_Y, a: 0, s: 1, sx: 1, f1: 0, f2: 0, alpha: 1, lift: 1, front: true, W, H, text, platform, color, lines };
+    return { id, x: 0, y: PRESENT_Y, a: 0, s: 1, sx: 1, f1: 0, f2: 0, alpha: 1, lift: 1, front: true, W, H, text, platform, pillar, color, lines };
   }
 
   // Adds a new idea: it appears as a flat sheet, folds twice and drops in.
@@ -521,7 +522,7 @@ export class JarScene {
     const body = this.papers.splice(this.papers.indexOf(pick), 1)[0];
     Composite.remove(this.engine.world, body);
     const p = body.paper;
-    const slip = this.makeSlip({ id: p.id, text: p.text, platform: p.platform, color: p.color, W: p.w * 2, H: p.h * 2 });
+    const slip = this.makeSlip({ id: p.id, text: p.text, platform: p.platform, pillar: p.pillar, color: p.color, W: p.w * 2, H: p.h * 2 });
     // Nearest upright-ish angle, so it doesn't spin a half turn on the way out.
     let a = body.angle % Math.PI;
     if (a > Math.PI / 2) a -= Math.PI;
@@ -609,9 +610,16 @@ export class JarScene {
     this.busy = false;
   }
 
-  // Notes that can come out: all of them, or only the focused platform's.
+  // The focus is a platform ("X") or a theme ("#Story"); '' is everything.
+  inFocus(p) {
+    const f = this.focus;
+    if (!f) return true;
+    return f.startsWith('#') ? p.pillar === f.slice(1) : p.platform === f;
+  }
+
+  // Notes that can come out: all of them, or only the focused ones.
   matching() {
-    return this.focus ? this.papers.filter((b) => b.paper.platform === this.focus) : this.papers;
+    return this.focus ? this.papers.filter((b) => this.inFocus(b.paper)) : this.papers;
   }
 
   setFocus(platform) {
@@ -620,9 +628,10 @@ export class JarScene {
   }
 
   // The idea was edited: rewrite the presented note in place.
-  updateRevealed({ text, platform }) {
+  updateRevealed({ text, platform, pillar = null }) {
     const sl = this.revealed;
     if (!sl) return;
+    sl.pillar = pillar;
     const next = this.makeSlip({ id: sl.id, text, platform, W: sl.W });
     Object.assign(sl, { text, platform, color: next.color, lines: next.lines, H: next.H });
     sl.s = this.presentScale(sl.W, sl.H);
@@ -1110,7 +1119,7 @@ export class JarScene {
       ctx.shadowOffsetY = 0.8 * d * this.scale;
       ctx.save();
       // Out of focus: faded, so the chosen platform's notes stand out.
-      if (this.focus && p.platform !== this.focus) ctx.globalAlpha = 0.28;
+      if (!this.inFocus(p)) ctx.globalAlpha = 0.28;
       ctx.translate(b.position.x, b.position.y);
       ctx.rotate(b.angle);
       ctx.drawImage(p.sprite, -p.w / 2 - p.pad, -p.h / 2 - p.pad, p.w + p.pad * 2, p.h + p.pad * 2);
