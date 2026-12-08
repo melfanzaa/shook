@@ -48,6 +48,8 @@ const countText = (n) =>
 const FOCUS = 'shook:focus';
 let focus = localStorage.getItem(FOCUS) ?? '';
 function renderCount() {
+  const planBtn = $('planWeek');
+  if (planBtn) planBtn.hidden = ideas.length === 0;
   if (!focus) {
     countEl.textContent = countText(ideas.length);
     return;
@@ -1158,10 +1160,31 @@ function renderChips(container, items, onPick, { stagger = false } = {}) {
   );
 }
 
+// Hooks that worked before: from posts marked Landed, same platform first.
+function landedHooks(idea) {
+  const seen = new Set();
+  return done
+    .filter((i) => i.result === 'hit' && i.id !== idea.id && i.brief?.hook?.trim())
+    .sort((a, b) => (b.platform === idea.platform) - (a.platform === idea.platform) || (b.doneAt ?? 0) - (a.doneAt ?? 0))
+    .map((i) => i.brief.hook.trim())
+    .filter((h) => !seen.has(h) && seen.add(h))
+    .slice(0, 3);
+}
+
 function shuffleHooks({ stagger = true } = {}) {
   if (!briefIdea) return;
   shownHooks = pickHooks(briefIdea.platform, shownHooks);
   renderChips($('chipsHook'), shownHooks, (t) => insertStarter(fields.hook, t), { stagger });
+  // Hooks from your Landed posts come first; they stay put when you shuffle.
+  const box = $('chipsHook');
+  box.prepend(
+    ...landedHooks(briefIdea).map((h) => {
+      const b = chip(h, (t) => insertStarter(fields.hook, t));
+      b.classList.add('chip-mine');
+      b.setAttribute('aria-label', `Your landed hook: ${h}`);
+      return b;
+    })
+  );
   if (stagger) {
     sound.fold();
     shuffleBtn.classList.remove('rolled');
@@ -1200,6 +1223,53 @@ function fillBrief(idea) {
   briefDay = idea.planDate ?? dayKey(new Date());
   renderDayChips();
   renderLimits();
+  renderAlso();
+}
+
+/* Also for: the same idea for another platform, its hook carried over.
+   The copy goes in the jar; this brief stays as it is. */
+const PLATFORMS = ['X', 'Threads', 'Instagram', 'TikTok'];
+const alsoMade = new Map(); // `${id}:${platform}` → true, for this visit
+
+function renderAlso() {
+  if (!briefIdea) return;
+  const box = $('alsoChips');
+  box.replaceChildren(
+    ...PLATFORMS.filter((p) => p !== briefIdea.platform).map((p) => {
+      const made = alsoMade.has(`${briefIdea.id}:${p}`);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip-btn also-chip';
+      b.style.setProperty('--dot', COLORS[p]);
+      b.textContent = made ? `${p} ✓` : p;
+      b.setAttribute('aria-label', made ? `${p} copy is in the jar` : `Make a ${p} copy`);
+      if (made) b.setAttribute('aria-disabled', 'true');
+      b.addEventListener('click', () => makeCopyFor(p));
+      return b;
+    })
+  );
+}
+
+async function makeCopyFor(platform) {
+  const src = briefIdea;
+  if (!src || alsoMade.has(`${src.id}:${platform}`)) return;
+  const hook = fields.hook.value.trim();
+  let copy;
+  try {
+    copy = await addIdea({ text: src.text, platform, from: src.id, brief: { hook } });
+  } catch {
+    briefSaved.textContent = "Couldn't make the copy. Try again.";
+    return;
+  }
+  alsoMade.set(`${src.id}:${platform}`, true);
+  ideas.push(copy);
+  // The note out front (this brief's) isn't among the bodies; don't add it twice.
+  scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
+  renderCount();
+  renderAlso();
+  $('alsoChips').querySelector(`[aria-label="${platform} copy is in the jar"]`)?.focus();
+  briefSaved.textContent = `A ${platform} copy is in the jar${hook ? ', hook included' : ''}.`;
+  say(briefSaved.textContent);
 }
 
 /* When to post: one of the next seven days. */
@@ -1830,6 +1900,204 @@ doneSheet.addEventListener('click', (e) => {
 });
 doneSheet.addEventListener('close', () => $('openDone').hidden || $('openDone').focus({ preventScroll: true }));
 refreshDoneCount();
+
+/* ---------- Plan the week: deal a few jar ideas onto days ---------- */
+
+const planSheet = $('planSheet');
+const planNote = $('planNote');
+const planDays = $('planDays');
+const PLAN_MAX = 5;
+let plan = null; // { queue, placed, busy }
+
+function shuffled(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+async function openPlan() {
+  if (document.querySelector('dialog[open]') || scene.busy || scene.revealed) return;
+  // The jar's platform filter limits what comes out here too.
+  const pool = focus ? ideas.filter((i) => i.platform === focus) : ideas;
+  const src = pool.length ? pool : ideas;
+  if (!src.length) return;
+  plan = { queue: shuffled(src), placed: [], busy: false };
+  showPlanCard({ animate: false });
+  await openDialog(planSheet);
+  planDays.querySelector('button')?.focus();
+}
+
+function showPlanCard({ animate = true } = {}) {
+  const idea = plan?.queue[0];
+  if (!idea || plan.placed.length >= PLAN_MAX) return finishPlan();
+  planNote.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
+  $('planText').textContent = idea.text;
+  $('planMeta').textContent = `${idea.platform} · ${formatFor(idea.platform).name}`;
+  const n = plan.placed.length;
+  $('planStep').textContent = n
+    ? `${n} planned. Tap a day for this one, or skip it.`
+    : `Up to ${PLAN_MAX} ideas, one at a time. Tap a day, or skip.`;
+  renderPlanDays();
+  if (!animate) return;
+  planNote.animate(
+    reduced()
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [
+          { opacity: 0, transform: 'translateY(12px) rotate(-2deg) scale(0.98)' },
+          { opacity: 1, transform: 'none' },
+        ],
+    { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+  );
+  say(`${idea.platform} idea: ${idea.text}`);
+}
+
+function renderPlanDays() {
+  planDays.replaceChildren(
+    ...nextDays().map((d, i) => {
+      const k = dayKey(d);
+      const list = pinned.filter((p) => p.planDate === k);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'plan-day';
+      b.setAttribute('aria-label', `${i === 0 ? 'Today, ' : ''}${dayLong(k)}, ${postsText(list.length)}`);
+      const name = document.createElement('span');
+      name.className = 'wd-name';
+      name.textContent = i === 0 ? 'Today' : weekday(d);
+      const num = document.createElement('span');
+      num.className = 'wd-num';
+      num.textContent = d.getDate();
+      const dots = document.createElement('span');
+      dots.className = 'wd-dots';
+      dots.append(
+        ...list.slice(0, 4).map((p) => {
+          const dot = document.createElement('i');
+          dot.style.background = COLORS[p.platform] ?? COLORS.X;
+          return dot;
+        })
+      );
+      b.append(name, num, dots);
+      b.addEventListener('click', () => planPlace(k, b));
+      return b;
+    })
+  );
+}
+
+async function planPlace(k, btn) {
+  const idea = plan?.queue[0];
+  if (!idea || plan.busy) return;
+  plan.busy = true;
+  let saved;
+  try {
+    saved = await updateIdea(idea.id, { onWall: true, wallAt: Date.now(), planDate: k });
+  } catch {
+    $('planStep').textContent = "Couldn't save. Try again.";
+    plan.busy = false;
+    return;
+  }
+  plan.queue.shift();
+  ideas = ideas.filter((i) => i.id !== idea.id);
+  if (!saved) {
+    // Gone from the store (another tab swapped it out): drop it and move on.
+    scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
+    renderCount();
+    plan.busy = false;
+    showPlanCard();
+    return;
+  }
+  plan.placed.push(saved);
+  pinned = [saved, ...pinned.filter((i) => i.id !== saved.id)];
+  scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
+  renderCount();
+  renderWall();
+  sound.seat();
+  say(`Planned for ${dayLong(k)}.`);
+  // The note flies into its day.
+  if (!reduced()) {
+    const r = btn.getBoundingClientRect();
+    const n = planNote.getBoundingClientRect();
+    await planNote.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        {
+          transform: `translate(${r.left + r.width / 2 - (n.left + n.width / 2)}px, ${r.top + r.height / 2 - (n.top + n.height / 2)}px) scale(0.15)`,
+          opacity: 0,
+        },
+      ],
+      { duration: 280, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }
+    ).finished;
+  }
+  planNote.getAnimations().forEach((a) => a.cancel());
+  if (!plan) return; // closed mid-flight
+  plan.busy = false;
+  showPlanCard();
+  planDays.querySelector('button')?.focus({ preventScroll: true });
+}
+
+async function planSkip() {
+  if (!plan || plan.busy) return;
+  plan.busy = true;
+  plan.queue.shift();
+  if (!reduced() && plan.queue.length && plan.placed.length < PLAN_MAX) {
+    await planNote.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: 'translateX(-24px) rotate(-3deg)', opacity: 0 },
+      ],
+      { duration: 150, easing: 'ease-out', fill: 'forwards' }
+    ).finished;
+    planNote.getAnimations().forEach((a) => a.cancel());
+  }
+  if (!plan) return;
+  plan.busy = false;
+  showPlanCard();
+}
+
+async function finishPlan() {
+  if (!plan) return;
+  const placed = plan.placed;
+  const ranOut = !plan.queue.length && placed.length < PLAN_MAX;
+  plan = null;
+  await closeDialog(planSheet);
+  $('planWeek').hidden || $('planWeek').focus({ preventScroll: true });
+  if (!placed.length) {
+    if (ranOut) say('No more ideas in the jar.');
+    return;
+  }
+  // Show the first planned day.
+  wallDay = [...placed].sort((a, b) => a.planDate.localeCompare(b.planDate))[0].planDate;
+  renderWall();
+  const n = placed.length;
+  const msg = `${n} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} planned.`;
+  say(`${msg}${ranOut ? ' The jar is out of ideas.' : ''}`);
+  toast(msg, async () => {
+    const back = [];
+    for (const p of placed) {
+      const b = await updateIdea(p.id, { onWall: false, wallAt: null, planDate: null });
+      if (b) back.push(b);
+    }
+    const ids = new Set(back.map((b) => b.id));
+    pinned = pinned.filter((i) => !ids.has(i.id));
+    ideas = [...ideas.filter((i) => !ids.has(i.id)), ...back];
+    scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
+    renderCount();
+    renderWall();
+    say(`Back in the jar. ${countText(ideas.length)}.`);
+  });
+}
+
+$('planWeek').addEventListener('click', openPlan);
+$('planSkip').addEventListener('click', planSkip);
+$('planDone').addEventListener('click', finishPlan);
+planSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  finishPlan();
+});
+planSheet.addEventListener('click', (e) => {
+  if (e.target === planSheet) finishPlan();
+});
 
 /* ---------- Search: one box for the jar, the wall and Posted ---------- */
 

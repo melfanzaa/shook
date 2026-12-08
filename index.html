@@ -62,11 +62,18 @@
         <h2 class="headline wall-title" id="wallTitle" tabindex="-1">
           <span class="muted">On the wall,</span><br /><span id="wallCount">nothing yet.</span>
         </h2>
-        <p class="wall-empty" id="wallEmpty">Finish a brief, then put it on the wall. It stays here until you post it.</p>
+        <p class="wall-empty" id="wallEmpty">Finish a brief and put it on the wall, or plan the week straight from the jar. Notes stay here until you post them.</p>
         <div class="rhythm" id="rhythm" hidden>
           <span class="rh-bar" id="rhBar" aria-hidden="true"></span>
           <span class="rh-text" id="rhText"></span>
         </div>
+        <button class="plan-btn" id="planWeek" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="5.5" width="16" height="14" rx="2" />
+            <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9.5 14.5l2 2 3.5-3.5" />
+          </svg>
+          Plan the week
+        </button>
         <div class="week" id="week" aria-label="This week"></div>
         <div class="wall-days" id="wallDays"></div>
         <div class="wall-actions">
@@ -211,6 +218,23 @@
       </div>
     </dialog>
 
+    <dialog class="sheet plan-sheet" id="planSheet" aria-labelledby="planTitle" aria-describedby="planStep">
+      <span class="grabber" aria-hidden="true"></span>
+      <h2 class="sheet-title" id="planTitle">Plan the week</h2>
+      <p class="plan-step" id="planStep"></p>
+      <div class="plan-stage">
+        <div class="plan-note" id="planNote">
+          <p class="pn-text" id="planText"></p>
+          <p class="pn-meta" id="planMeta"></p>
+        </div>
+      </div>
+      <div class="plan-days" id="planDays" role="group" aria-label="Post it on"></div>
+      <div class="sheet-actions">
+        <button class="pill" type="button" id="planSkip">Skip</button>
+        <button class="pill primary" type="button" id="planDone">Done</button>
+      </div>
+    </dialog>
+
     <dialog class="sheet" id="dataSheet" aria-labelledby="dataTitle" aria-describedby="dataText">
       <div class="data-body">
         <span class="grabber" aria-hidden="true"></span>
@@ -285,6 +309,10 @@
             </button>
           </div>
           <div class="chips day-chips" id="dayChips"></div>
+        </div>
+        <div class="brief-also" role="group" aria-labelledby="alsoLabel">
+          <p class="brief-label" id="alsoLabel">Also for</p>
+          <div class="chips" id="alsoChips"></div>
         </div>
         <p class="brief-saved" id="briefSaved" aria-live="polite"></p>
         <div class="brief-actions">
