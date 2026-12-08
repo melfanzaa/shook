@@ -4,7 +4,7 @@ import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
 import { formatFor, pickHooks } from './prompts.js';
-import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, renamePillar, emptyBrief, isDusty, ageDays } from './store.js';
+import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, renamePillar, emptyBrief, isDusty, isExample, ageDays } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('jar');
@@ -223,9 +223,18 @@ async function init() {
   if (location.hash === '#wall') setView(true, { instant: true });
   const shared = takeShared();
   if (shared) openIdeaSheet(null, { text: shared });
+  else if (takeAddShortcut()) openIdeaSheet(null);
   checkBackup();
+  maybeRecap();
 }
 init();
+
+/* Long-press the app icon → "Add idea" (the manifest's shortcuts) opens /?add. */
+function takeAddShortcut() {
+  if (!new URLSearchParams(location.search).has('add')) return false;
+  history.replaceState(null, '', location.pathname + location.hash);
+  return !atWall;
+}
 
 /* Shared into Shook from another app (Share → Shook, via the manifest's
    share_target): the text becomes a new idea, ready to edit and drop in. */
@@ -1247,6 +1256,7 @@ function setView(toWall, { instant = false } = {}) {
   } else if (!instant && focusInWall) {
     jarTab.focus({ preventScroll: true });
   }
+  if (!toWall) setTimeout(showKeepsake, instant || reduced() ? 0 : 600); // once the room has panned
 }
 
 function openWall() {
@@ -2199,6 +2209,23 @@ async function briefImage(idea, b) {
   return new Promise((res) => c.toBlob(res, 'image/png'));
 }
 
+// On a phone the share sheet can save it to Photos; elsewhere it downloads.
+async function deliverImage(blob, name, status) {
+  const file = new File([blob], name, { type: 'image/png' });
+  if (isTouch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      status.textContent = 'Image ready.';
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+  }
+  saveFile(name, blob, 'image/png');
+  status.textContent = `Saved ${name}.`;
+  say(`Image saved: ${name}.`);
+}
+
 $('saveImage').addEventListener('click', async () => {
   if (!briefIdea) return;
   const blob = await briefImage(briefIdea, readBrief());
@@ -2207,21 +2234,171 @@ $('saveImage').addEventListener('click', async () => {
     return;
   }
   const slug = briefIdea.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'brief';
-  const file = new File([blob], `${slug}.png`, { type: 'image/png' });
-  // On a phone the share sheet can save it to Photos; elsewhere it downloads.
-  if (isTouch && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-      briefSaved.textContent = 'Image ready.';
-      return;
-    } catch (e) {
-      if (e?.name === 'AbortError') return;
+  await deliverImage(blob, `${slug}.png`, briefSaved);
+});
+
+/* ---------- Last week: a quiet recap, once, the first time you open Shook in a new week ---------- */
+
+const RECAP = 'shook:recapWeek';
+const recapSheet = $('recapSheet');
+let recap = null;
+const count = (n, one, many = `${one}s`) => `${n} ${plural.select(n) === 'one' ? one : many}`;
+
+async function lastWeek() {
+  const thisWeek = startOfWeek(Date.now());
+  const from = startOfWeek(thisWeek - 864e5);
+  const inRange = (t) => t >= from && t < thisWeek;
+  const [finished, all] = await Promise.all([doneIdeas(), allIdeas()]);
+  const posted = finished.filter((i) => inRange(i.doneAt ?? 0));
+  const landed = posted.filter((i) => i.result === 'hit');
+  const added = all.filter((i) => !isExample(i) && inRange(i.createdAt ?? 0)).length;
+  const dusty = all.filter(isDusty).sort((a, b) => ageDays(b) - ageDays(a))[0] ?? null;
+  return { from, to: thisWeek - 864e5, thisWeek, posted: posted.length, landed, added, dusty };
+}
+
+async function maybeRecap() {
+  const thisWeek = startOfWeek(Date.now());
+  if (Number(localStorage.getItem(RECAP)) === thisWeek) return;
+  const r = await lastWeek().catch(() => null);
+  if (!r) return;
+  localStorage.setItem(RECAP, String(thisWeek));
+  if (firstRun || (!r.posted && !r.added)) return;
+  await pause(900); // let the room settle first
+  if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
+  showRecap(r);
+}
+
+function showRecap(r) {
+  recap = r;
+  const sameMonth = new Date(r.from).getMonth() === new Date(r.to).getMonth();
+  $('recapRange').textContent = `${shortDate(r.from)} – ${sameMonth ? new Date(r.to).getDate() : shortDate(r.to)}`;
+  const stats = $('recapStats');
+  stats.replaceChildren();
+  for (const [n, label] of [[r.posted, count(r.posted, 'post').replace(/^\d+ /, '')], [r.landed.length, 'landed'], [r.added, count(r.added, 'new idea').replace(/^\d+ /, '')]]) {
+    const box = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = n;
+    box.append(dt, dd);
+    stats.append(box);
+  }
+  const best = r.landed[0];
+  const landedLine = $('recapLanded');
+  landedLine.hidden = !best;
+  if (best) {
+    const q = document.createElement('q');
+    q.textContent = best.text;
+    landedLine.replaceChildren('★ Landed: ', q);
+  }
+  const dusty = $('recapDusty');
+  dusty.hidden = !r.dusty;
+  if (r.dusty) {
+    $('recapDustyAge').textContent = `Waiting in the jar for ${ageDays(r.dusty)} days. Worth a look this week?`;
+    $('recapDustyText').textContent = r.dusty.text;
+  }
+  $('recapStatus').textContent = '';
+  openDialog(recapSheet).then(() => $('recapDone').focus());
+}
+
+const closeRecap = () => closeDialog(recapSheet);
+$('recapDone').addEventListener('click', closeRecap);
+recapSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeRecap();
+});
+recapSheet.addEventListener('click', (e) => {
+  if (e.target === recapSheet) closeRecap();
+});
+$('recapTake').addEventListener('click', async () => {
+  const id = recap?.dusty?.id;
+  await closeRecap();
+  if (id) revealOne(id);
+});
+$('recapImage').addEventListener('click', async () => {
+  if (!recap) return;
+  const blob = await recapImage(recap);
+  if (!blob) {
+    $('recapStatus').textContent = "Couldn't make the image. Try again.";
+    return;
+  }
+  await deliverImage(blob, `shook-week-${dayKey(new Date(recap.from))}.png`, $('recapStatus'));
+});
+
+// The week as a 1080×1350 image: a taped sticky note on the dotted wall.
+async function recapImage(r) {
+  const W = 1080, H = 1350;
+  await Promise.all([document.fonts.load('300 40px "Shantell Sans"'), document.fonts.load('500 24px Geist')]).catch(() => {});
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#F7F6F3';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(31, 36, 33, 0.13)';
+  for (let y = 22; y < H; y += 44) for (let x = 22; x < W; x += 44) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+  const hand = (px) => `300 ${px}px "Shantell Sans", "Comic Sans MS", cursive`;
+  const sans = (px) => `500 ${px}px Geist, system-ui, sans-serif`;
+  const NW = 820, PAD = 72, inner = NW - PAD * 2;
+  // Measure first, so the note is as tall as what it holds.
+  const best = r.landed[0];
+  let px = 46;
+  let lines = [];
+  if (best) {
+    for (; px > 26; px -= 2) {
+      ctx.font = hand(px);
+      lines = wrapText(ctx, best.text, inner);
+      if (lines.length <= 4) break;
     }
   }
-  saveFile(file.name, blob, 'image/png');
-  briefSaved.textContent = `Saved ${file.name}.`;
-  say(`Image saved: ${file.name}.`);
-});
+  const NH = PAD * 2 + 70 + 3 * 104 - 8 + (best ? 30 + 40 + lines.length * px * 1.3 : 0);
+  const nx = (W - NW) / 2, ny = (H - NH) / 2;
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate((1.4 * Math.PI) / 180);
+  ctx.translate(-W / 2, -H / 2);
+  ctx.shadowColor = 'rgba(0,0,0,0.22)';
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 18;
+  ctx.fillStyle = COLORS.X;
+  ctx.beginPath();
+  ctx.roundRect(nx, ny, NW, NH, [4, 4, 36, 4]);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.save();
+  ctx.translate(W / 2, ny);
+  ctx.rotate((2.5 * Math.PI) / 180);
+  ctx.fillRect(-90, -24, 180, 48);
+  ctx.restore();
+  ctx.textBaseline = 'top';
+  let y = ny + PAD;
+  const x = nx + PAD;
+  ctx.fillStyle = 'rgba(43,43,43,0.6)';
+  ctx.font = sans(28);
+  ctx.fillText(`Last week · ${$('recapRange').textContent}`, x, y);
+  y += 70;
+  ctx.fillStyle = '#2B2B2B';
+  ctx.font = hand(76);
+  for (const line of [`${count(r.posted, 'post')} out`, `${r.landed.length} landed${r.landed.length ? ' ★' : ''}`, count(r.added, 'new idea')]) {
+    ctx.fillText(line, x, y);
+    y += 104;
+  }
+  if (best) {
+    y += 30;
+    ctx.fillStyle = 'rgba(43,43,43,0.6)';
+    ctx.font = sans(24);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+    ctx.fillText('LANDED', x, y);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    y += 40;
+    ctx.fillStyle = '#2B2B2B';
+    ctx.font = hand(px);
+    lines.forEach((l, i) => ctx.fillText(l, x, y + i * px * 1.3));
+  }
+  ctx.restore();
+  return new Promise((res) => c.toBlob(res, 'image/png'));
+}
 
 $('toCalendar').addEventListener('click', () => {
   if (!briefIdea) return;
@@ -2243,8 +2420,43 @@ const startOfWeek = (t) => {
 };
 const shortDate = (t) => new Date(t).toLocaleDateString('en', { day: 'numeric', month: 'short' });
 
+/* Keepsakes: posting brings small things to the shelf. Never taken away,
+   even when a post goes back to the jar. */
+const KEEP = 'shook:keepsakes';
+const KEEPSAKES = [
+  [1, 'a little plant'],
+  [5, 'two books'],
+  [10, 'a postcard'],
+  [25, 'a flower on the plant'],
+  [50, 'a frame for your best note'],
+];
+let keepPending = 0;
+function updateKeepsakes(posted) {
+  const level = KEEPSAKES.filter(([n]) => posted >= n).length;
+  const saved = localStorage.getItem(KEEP);
+  const had = Number(saved) || 0;
+  if (saved === null || level <= had) {
+    // First run of this version: what you've earned is simply there.
+    if (saved === null) localStorage.setItem(KEEP, String(level));
+    scene.setKeepsakes(Math.max(level, had));
+    return;
+  }
+  localStorage.setItem(KEEP, String(level));
+  keepPending = level;
+  if (!atWall) showKeepsake();
+}
+function showKeepsake() {
+  if (!keepPending) return;
+  const level = keepPending;
+  keepPending = 0;
+  scene.setKeepsakes(level, true);
+  setTimeout(() => sound.seat(), reduced() ? 0 : 450);
+  say(`New on your shelf: ${KEEPSAKES[level - 1][1]}.`);
+}
+
 async function refreshDoneCount() {
   done = await doneIdeas().catch(() => []);
+  updateKeepsakes(done.length);
   const btn = $('openDone');
   btn.hidden = done.length === 0;
   $('doneCount').textContent = done.length;

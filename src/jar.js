@@ -347,6 +347,20 @@ export class JarScene {
     setGlassDark(dark);
   }
 
+  /* Keepsakes: small things that gather on the shelf as you post. They only
+     ever arrive, never leave. `fresh` plays the newest one's arrival. */
+  setKeepsakes(n, fresh = false) {
+    this.keepN = n;
+    this.keepFresh = fresh && n > 0 ? { level: n, at: this.clock } : null;
+  }
+
+  // How much a keepsake has arrived: 0 → 1, with a soft drop.
+  keepIn(level) {
+    const f = this.keepFresh;
+    if (!f || f.level !== level) return 1;
+    return clamp((this.clock - f.at) / (this.reduced ? 250 : 700), 0, 1);
+  }
+
   setReducedMotion(v) {
     this.reduced = v;
   }
@@ -1078,6 +1092,7 @@ export class JarScene {
     // A small contact shadow under the base. It fades as the jar lifts.
     const floorY = this.cy + (S.bottom + 3) * sc;
     this.drawShelf(ctx, floorY);
+    if (this.keepN) this.drawKeepsakes(ctx);
     const lift = clamp(-j.y / 90, -0.3, 1);
     const contact = clamp(1 - Math.max(0, lift) * 2.2, 0, 1);
     if (contact > 0) {
@@ -1112,6 +1127,229 @@ export class JarScene {
     else v.drawFront(ctx);
     if (sheet && sheet.front) this.drawSlip(ctx, sheet);
 
+    ctx.restore();
+  }
+
+  // They live on the wall beside the jar's neck, where there's room even on a
+  // narrow phone: a small ledge on the left, a postcard and a frame on the right.
+  drawKeepsakes(ctx) {
+    const sc = this.scale;
+    const n = this.keepN;
+    const LEDGE = -128;
+    ctx.save();
+    ctx.translate(this.cx, this.cy);
+    ctx.scale(sc, sc);
+    // Each arrives with a fade and a small drop.
+    const place = (level, fn) => {
+      if (n < level) return;
+      const p = this.keepIn(level);
+      if (p <= 0) return;
+      const e = 1 - Math.pow(1 - p, 3);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p * 1.6);
+      ctx.translate(0, (1 - e) * -12);
+      fn();
+      ctx.restore();
+    };
+    place(1, () => this.drawLedge(ctx, -162, -96, LEDGE));
+    place(5, () => this.drawFrame(ctx, 122, -188));
+    place(3, () => this.drawPostcard(ctx, 120, -138));
+    ctx.translate(0, LEDGE);
+    place(2, () => this.drawBooks(ctx, -158));
+    place(1, () => this.drawPlant(ctx, -110, n >= 4 ? this.keepIn(4) : 0));
+    ctx.restore();
+  }
+
+  // A short floating ledge: a thin plank with its shadow on the wall.
+  drawLedge(ctx, x0, x1, y) {
+    const w = x1 - x0;
+    ctx.save();
+    ctx.shadowColor = this.sh(0.16);
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = '#c9ab80';
+    ctx.fillRect(x0, y, w, 6);
+    ctx.restore();
+    ctx.fillStyle = '#dcc6a2';
+    ctx.fillRect(x0, y - 3, w, 3);
+    ctx.fillStyle = '#c9ab80';
+    ctx.fillRect(x0, y, w, 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(x0, y - 3, w, 0.8);
+    ctx.fillStyle = 'rgba(120,86,48,0.25)';
+    ctx.fillRect(x0, y, w, 0.8);
+  }
+
+  // Soft shadow under something standing on the shelf.
+  contact(ctx, x, w) {
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.scale(1, 0.12);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w);
+    g.addColorStop(0, this.sh(0.22));
+    g.addColorStop(1, this.sh(0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, w, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Two books lying flat, one on the other.
+  drawBooks(ctx, x) {
+    this.contact(ctx, x + 18, 21);
+    const book = (bx, y, w, h, cover, spine) => {
+      ctx.fillStyle = cover;
+      ctx.beginPath();
+      ctx.roundRect(bx, y - h, w, h, 1.5);
+      ctx.fill();
+      ctx.fillStyle = '#f3ecdd'; // page edges on the right
+      ctx.fillRect(bx + w - 4, y - h + 1.5, 3, h - 3);
+      ctx.fillStyle = 'rgba(80,60,40,0.12)';
+      for (let i = 1; i < 3; i++) ctx.fillRect(bx + w - 4, y - h + (h * i) / 3, 3, 0.6);
+      ctx.fillStyle = spine;
+      ctx.fillRect(bx + 4, y - h + 2, 2, h - 4);
+    };
+    book(x, 0, 36, 9, '#9fb59f', 'rgba(255,255,255,0.35)');
+    book(x + 3, -9, 30, 8, '#8ea5c2', 'rgba(255,255,255,0.35)');
+  }
+
+  // A small succulent in a terracotta pot. `bloom` 0 → 1 grows a flower.
+  drawPlant(ctx, x, bloom) {
+    this.contact(ctx, x, 15);
+    // Leaves first, so the pot's rim covers their base.
+    const leaf = (ang, len, w, col) => {
+      ctx.save();
+      ctx.translate(x, -15);
+      ctx.rotate(ang);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(0, -len / 2, w, len / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    leaf(-0.9, 15, 4.2, '#6f9a6c');
+    leaf(0.9, 15, 4.2, '#6f9a6c');
+    leaf(-0.45, 19, 4.6, '#7fa97a');
+    leaf(0.45, 19, 4.6, '#7fa97a');
+    leaf(0, 22, 5, '#8db886');
+    if (bloom > 0) {
+      const r = 3.4 * (1 - Math.pow(1 - bloom, 3));
+      ctx.save();
+      ctx.translate(x, -38);
+      ctx.fillStyle = '#f2a6b6';
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, r * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#f6d36b';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // Pot: tapered, with a rim.
+    ctx.fillStyle = '#c97a55';
+    ctx.beginPath();
+    ctx.moveTo(x - 10, -14);
+    ctx.lineTo(x + 10, -14);
+    ctx.lineTo(x + 7.5, 0);
+    ctx.lineTo(x - 7.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.beginPath();
+    ctx.moveTo(x + 3, -14);
+    ctx.lineTo(x + 10, -14);
+    ctx.lineTo(x + 7.5, 0);
+    ctx.lineTo(x + 2, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d58a64';
+    ctx.beginPath();
+    ctx.roundRect(x - 12, -18, 24, 5, 1.5);
+    ctx.fill();
+  }
+
+  // A postcard taped to the wall: a little sun over hills.
+  drawPostcard(ctx, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.08);
+    ctx.shadowColor = this.sh(0.18);
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1.5;
+    ctx.fillStyle = '#fbf8f1';
+    ctx.fillRect(-21, -15, 42, 30);
+    ctx.shadowColor = 'transparent';
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-18, -12, 36, 24);
+    ctx.clip();
+    ctx.fillStyle = '#cfe3ee';
+    ctx.fillRect(-18, -12, 36, 24);
+    ctx.fillStyle = '#f6d36b';
+    ctx.beginPath();
+    ctx.arc(8, -3, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#9fbf95';
+    ctx.beginPath();
+    ctx.moveTo(-18, 12);
+    ctx.quadraticCurveTo(-8, -2, 4, 6);
+    ctx.quadraticCurveTo(12, 1, 18, 5);
+    ctx.lineTo(18, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,240,200,0.75)';
+    ctx.save();
+    ctx.translate(0, -15);
+    ctx.rotate(0.1);
+    ctx.fillRect(-8, -3, 16, 6);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // A little wooden frame on a nail, holding a yellow note with a star.
+  drawFrame(ctx, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = this.dark ? 'rgba(255,255,255,0.25)' : 'rgba(31,36,33,0.3)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-8, -14);
+    ctx.lineTo(0, -21);
+    ctx.lineTo(8, -14);
+    ctx.stroke();
+    ctx.fillStyle = this.dark ? '#bbb' : '#6b6f6c';
+    ctx.beginPath();
+    ctx.arc(0, -21, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate(0.03);
+    ctx.shadowColor = this.sh(0.2);
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#b48a5a';
+    ctx.fillRect(-15, -14, 30, 30);
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = '#f4efe6';
+    ctx.fillRect(-11, -10, 22, 22);
+    ctx.fillStyle = '#ffe27a';
+    ctx.save();
+    ctx.rotate(-0.06);
+    ctx.fillRect(-7, -6, 14, 14);
+    ctx.fillStyle = '#2b2b2b';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 2 : 4.6;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      ctx.lineTo(Math.cos(a) * r, 1 + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
     ctx.restore();
   }
 

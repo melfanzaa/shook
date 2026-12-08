@@ -275,6 +275,26 @@
       </div>
     </dialog>
 
+    <dialog class="sheet recap-sheet" id="recapSheet" aria-labelledby="recapTitle" aria-describedby="recapRange">
+      <div class="data-body">
+        <span class="grabber" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="recapTitle">Last week in the jar</h2>
+        <p class="recap-range" id="recapRange"></p>
+        <dl class="recap-stats" id="recapStats"></dl>
+        <p class="recap-landed" id="recapLanded" hidden></p>
+        <div class="recap-dusty" id="recapDusty" hidden>
+          <p class="recap-dusty-age" id="recapDustyAge"></p>
+          <p class="recap-dusty-text" id="recapDustyText"></p>
+          <button class="pill small" type="button" id="recapTake">Take it out</button>
+        </div>
+        <div class="sheet-actions">
+          <button class="pill" type="button" id="recapImage">Save image</button>
+          <button class="pill primary" type="button" id="recapDone">Done</button>
+        </div>
+        <p class="data-status" id="recapStatus" role="status"></p>
+      </div>
+    </dialog>
+
     <dialog class="sheet" id="dataSheet" aria-labelledby="dataTitle" aria-describedby="dataText">
       <div class="data-body">
         <span class="grabber" aria-hidden="true"></span>

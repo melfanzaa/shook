@@ -1216,6 +1216,83 @@ dialog::backdrop {
   font-size: 0.875rem;
 }
 
+/* ---------- Last week, once at the start of a new week ---------- */
+.recap-range {
+  margin: -12px 0 20px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.recap-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.recap-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 4px 12px;
+  border-radius: 18px;
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+.recap-stats dd {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.recap-stats dt {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.recap-landed {
+  margin: 0 0 16px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.recap-landed q {
+  color: var(--ink);
+}
+.recap-dusty {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0 0 20px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-border);
+}
+.recap-dusty-age {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+.recap-dusty-text {
+  margin: 0 0 6px;
+  font-family: var(--hand);
+  font-weight: 300;
+  font-size: 1.1875rem;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+.pill.small {
+  min-height: 2.5rem;
+  padding: 0 18px;
+  font-size: 0.9375rem;
+}
+
 /* ---------- The week on the wall ---------- */
 
 .week {

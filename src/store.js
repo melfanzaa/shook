@@ -135,7 +135,7 @@ export async function importIdeas(list) {
 // An example you start a brief on, pin or finish is yours and stays.
 const isBlank = (b) => !b || [b.hook, ...(b.points ?? []), b.cta].every((v) => !v);
 // sample: false marks an idea as yours even when its text matches an example.
-const isExample = (i) => i.sample || (i.sample !== false && EXAMPLE_TEXTS.has(i.text));
+export const isExample = (i) => i.sample || (i.sample !== false && EXAMPLE_TEXTS.has(i.text));
 
 // Read, clear and refill in one transaction, so two tabs opening at once
 // can't both add a handful.
