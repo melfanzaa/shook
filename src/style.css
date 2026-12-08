@@ -1495,6 +1495,9 @@ dialog::backdrop {
   gap: 8px;
 }
 .done-actions .pill {
+  /* Side by side when they fit, full width each when they stack. */
+  flex: 1 1 0;
+  min-width: max-content;
   min-height: 2.5rem;
   padding: 0 16px;
   font-size: 0.875rem;
@@ -1725,4 +1728,129 @@ dialog::backdrop {
   .jf-all span {
     padding-left: 8px;
   }
+}
+
+/* ---------- Undo toast ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 4px 4px 4px 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.875rem;
+  box-shadow: 0 8px 24px -8px oklch(0 0 0 / 0.3);
+  translate: -50% 8px;
+  opacity: 0;
+  transition-property: opacity, translate;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.toast.show {
+  translate: -50% 0;
+  opacity: 1;
+  transition-duration: 200ms;
+}
+.toast span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast-undo {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.toast-undo:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+@media (hover: hover) {
+  .toast-undo:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast.show {
+    translate: -50% 0;
+  }
+}
+
+/* ---------- Post results ---------- */
+.result {
+  margin: 0 0 14px;
+}
+.result-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.result-row {
+  display: flex;
+  gap: 6px;
+}
+.result-btn {
+  flex: 1 1 0;
+  min-height: 2.5rem;
+  padding: 0 10px;
+  border: 1px solid rgba(31, 36, 33, 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.result-btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.result-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .result-btn:not([aria-pressed='true']):hover {
+    background: #fff;
+  }
+}
+.done-unpost {
+  display: block;
+  min-height: 2.75rem;
+  margin: 6px auto 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.done-unpost:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }

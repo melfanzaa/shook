@@ -4,7 +4,7 @@ import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
 import { formatFor, pickHooks } from './prompts.js';
-import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief } from './store.js';
+import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('jar');
@@ -62,6 +62,51 @@ const say = (msg) => {
   announce.textContent = '';
   requestAnimationFrame(() => (announce.textContent = msg));
 };
+/* Undo toast: one at a time, gone after a few seconds unless it's being
+   pointed at or focused. The action itself is already done and saved. */
+const toastEl = $('toast');
+let toastTimer = 0;
+let toastUndo = null;
+function toast(msg, undo) {
+  $('toastText').textContent = msg;
+  toastUndo = undo;
+  toastEl.hidden = false;
+  requestAnimationFrame(() => toastEl.classList.add('show'));
+  armToast();
+}
+function armToast() {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6000);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastUndo = null;
+  toastEl.classList.remove('show');
+  setTimeout(() => toastEl.classList.contains('show') || (toastEl.hidden = true), 200);
+}
+toastEl.addEventListener('pointerenter', () => clearTimeout(toastTimer));
+toastEl.addEventListener('pointerleave', armToast);
+toastEl.addEventListener('focusin', () => clearTimeout(toastTimer));
+toastEl.addEventListener('focusout', armToast);
+$('toastUndo').addEventListener('click', async () => {
+  const undo = toastUndo;
+  hideToast();
+  try {
+    await undo?.();
+  } catch {
+    say("Couldn't undo.");
+  }
+});
+
+// An idea comes back into the jar: it drops in if the jar is free.
+async function backInJar(idea) {
+  ideas = [...ideas.filter((i) => i.id !== idea.id), idea];
+  renderCount();
+  if (!atWall && !document.querySelector('dialog[open]') && (await scene.drop(idea))) return;
+  // The note out front isn't among the bodies, so it isn't added twice.
+  scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
+}
+
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 const homeHint = isTouch ? 'Shake your phone, or drag the jar.' : 'Drag the jar, or click Shake.';
 
@@ -80,8 +125,29 @@ async function init() {
   renderCount();
   renderWall();
   if (location.hash === '#wall') setView(true, { instant: true });
+  const shared = takeShared();
+  if (shared) openIdeaSheet(null, { text: shared });
 }
 init();
+
+/* Shared into Shook from another app (Share → Shook, via the manifest's
+   share_target): the text becomes a new idea, ready to edit and drop in. */
+function takeShared() {
+  const q = new URLSearchParams(location.search);
+  if (!['title', 'text', 'url'].some((k) => q.has(k))) return '';
+  // Clean the address, so a reload doesn't ask again.
+  history.replaceState(null, '', location.pathname + location.hash);
+  const noLinks = (t) => (t ?? '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim();
+  const title = noLinks(q.get('title'));
+  const text = noLinks(q.get('text'));
+  let idea = text && title && !text.includes(title) && !title.includes(text) ? `${title}: ${text}` : text || title;
+  if (!idea) idea = (q.get('url') || q.get('text') || '').trim();
+  if (idea.length > 140) {
+    const cut = idea.slice(0, 139);
+    idea = `${cut.slice(0, cut.lastIndexOf(' ') > 90 ? cut.lastIndexOf(' ') : 139)}…`;
+  }
+  return idea;
+}
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const pause = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 150) : ms));
@@ -221,7 +287,7 @@ function setError(msg) {
 }
 
 // One sheet for adding and editing.
-function openIdeaSheet(idea = null) {
+function openIdeaSheet(idea = null, { text = '' } = {}) {
   editing = idea;
   addForm.reset();
   setError('');
@@ -229,7 +295,7 @@ function openIdeaSheet(idea = null) {
   addTitle.textContent = idea ? 'Edit idea' : 'New idea';
   addSubmit.textContent = idea ? 'Save' : 'Drop it in';
   deleteBtn.hidden = !idea;
-  ideaText.value = idea?.text ?? '';
+  ideaText.value = idea?.text ?? text;
   ideaCount.textContent = `${ideaText.value.length}/140`;
   const platform = idea?.platform ?? localStorage.getItem(LAST_PLATFORM);
   const radio = addForm.querySelector(`input[value="${platform}"]`);
@@ -266,6 +332,7 @@ deleteBtn.addEventListener('click', async () => {
     return;
   }
   const id = editing.id;
+  const gone = (await getIdea(id).catch(() => null)) ?? editing;
   try {
     await deleteIdea(id);
   } catch {
@@ -281,7 +348,13 @@ deleteBtn.addEventListener('click', async () => {
   showHome();
   $('shake').focus();
   hint.textContent = 'Idea deleted.';
-  say(`Idea deleted. ${countText(ideas.length)}.`);
+  say(`Idea deleted. ${countText(ideas.length)}. Undo is available for a few seconds.`);
+  toast('Idea deleted.', async () => {
+    await putIdea(gone);
+    await backInJar(gone);
+    hint.textContent = homeHint;
+    say(`Idea restored. ${countText(ideas.length)}.`);
+  });
 });
 
 ideaText.addEventListener('input', () => {
@@ -743,6 +816,14 @@ async function endDrag(dropped = false) {
   renderWall();
   sound.seat();
   say(`Moved to ${dayLong(target)}.`);
+  const was = d.idea.planDate;
+  toast(`Moved to ${dayLong(target)}.`, async () => {
+    const back = await updateIdea(moved.id, { planDate: was });
+    if (!back) return;
+    pinned = pinned.map((i) => (i.id === back.id ? back : i));
+    renderWall();
+    say(`Back on ${dayLong(was)}.`);
+  });
 }
 
 // The dark thumb sits under the current view's tab.
@@ -1320,6 +1401,14 @@ briefForm.addEventListener('submit', async (e) => {
   const weekText = await weekLine();
   hint.textContent = `Brief copied.${weekText}`;
   say(`Brief copied as Markdown. Idea marked done.${weekText}`);
+  toast('Brief copied. Marked done.', async () => {
+    const back = await updateIdea(id, { done: false, doneAt: null });
+    if (!back) return;
+    await backInJar(back);
+    refreshDoneCount();
+    hint.textContent = homeHint;
+    say('Back in the jar, not done.');
+  });
 });
 
 // Pin the brief to the wall as a planned post, then look up at it.
@@ -1369,6 +1458,15 @@ $('posted').addEventListener('click', async () => {
   say(`Marked as posted. Taken off the wall.${weekText}`);
   const empty = $('wallEmpty');
   if (!pinned.length) empty.textContent = `Posted.${weekText} Finish another brief to plan the next one.`;
+  toast('Posted. Off the wall.', async () => {
+    const back = await updateIdea(id, { done: false, doneAt: null });
+    if (!back) return;
+    pinned = [back, ...pinned.filter((i) => i.id !== id)];
+    if (back.planDate && nextDays().map(dayKey).includes(back.planDate)) wallDay = back.planDate;
+    renderWall();
+    refreshDoneCount();
+    say(`Back on the wall for ${dayLong(back.planDate)}.`);
+  });
 });
 
 /* ---------- Add to calendar: an .ics file, no server ---------- */
@@ -1504,6 +1602,7 @@ function doneBrief(idea) {
   if (b.points.some(Boolean)) field('Key points', b.points);
   else field('Key points', '');
   field('CTA', b.cta);
+  box.append(dl, resultPicker(idea));
   const actions = document.createElement('div');
   actions.className = 'done-actions';
   const copy = document.createElement('button');
@@ -1518,11 +1617,17 @@ function doneBrief(idea) {
   });
   const again = document.createElement('button');
   again.type = 'button';
-  again.className = 'pill';
-  again.textContent = 'Back in the jar';
-  again.addEventListener('click', () => reuseIdea(idea));
+  again.className = 'pill primary';
+  again.textContent = 'Do it again';
+  again.addEventListener('click', () => doItAgain(idea, again));
   actions.append(copy, again);
-  box.append(dl, actions);
+  // For a mistake: it wasn't really posted.
+  const unpost = document.createElement('button');
+  unpost.type = 'button';
+  unpost.className = 'done-unpost';
+  unpost.textContent = 'Not posted? Put it back in the jar';
+  unpost.addEventListener('click', () => reuseIdea(idea));
+  box.append(actions, unpost);
   return box;
 }
 
@@ -1541,7 +1646,7 @@ function doneRow(idea) {
   text.textContent = idea.text;
   const meta = document.createElement('span');
   meta.className = 'done-meta';
-  meta.textContent = `${idea.platform} · ${new Date(idea.doneAt).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  meta.textContent = doneMeta(idea);
   text.append(meta);
   btn.append(sw, text);
   btn.insertAdjacentHTML('beforeend', '<svg class="done-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>');
@@ -1557,15 +1662,18 @@ function doneRow(idea) {
 }
 
 function renderDone() {
-  const list = doneFilter ? done.filter((i) => i.platform === doneFilter) : done;
+  const list = doneFilter === 'hit' ? done.filter((i) => i.result === 'hit') : doneFilter ? done.filter((i) => i.platform === doneFilter) : done;
   const thisWeek = startOfWeek(Date.now());
   const weekN = done.filter((i) => i.doneAt >= thisWeek).length;
-  $('doneSummary').textContent = `${done.length} ${plural.select(done.length) === 'one' ? 'post' : 'posts'} in total · ${weekN} this week`;
+  const hits = done.filter((i) => i.result === 'hit').length;
+  $('doneSummary').textContent = `${done.length} ${plural.select(done.length) === 'one' ? 'post' : 'posts'} in total · ${weekN} this week${hits ? ` · ${hits} landed` : ''}`;
   if (!list.length) {
     const p = document.createElement('p');
     p.className = 'done-empty';
     p.textContent = done.length
-      ? `No ${doneFilter} posts yet.`
+      ? doneFilter === 'hit'
+        ? 'Nothing marked Landed yet. Open a post and say how it went.'
+        : `No ${doneFilter} posts yet.`
       : 'Nothing posted yet. Copy a brief, or mark a wall note Posted, and it lands here.';
     doneList.replaceChildren(p);
     return;
@@ -1592,6 +1700,85 @@ function renderDone() {
   );
 }
 
+/* How it went: a quiet three-way mark per post, saved on tap. Landed posts
+   get their own filter, so what works is easy to find again. */
+const RESULTS = [
+  ['hit', 'Landed'],
+  ['ok', 'Okay'],
+  ['quiet', 'Quiet'],
+];
+const resultName = (r) => RESULTS.find(([k]) => k === r)?.[1];
+
+function doneMeta(idea) {
+  const date = new Date(idea.doneAt).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
+  const r = resultName(idea.result);
+  return `${idea.platform} · ${date}${r ? ` · ${r}` : ''}`;
+}
+
+function resultPicker(idea) {
+  const wrap = document.createElement('div');
+  wrap.className = 'result';
+  wrap.setAttribute('role', 'group');
+  const label = document.createElement('span');
+  label.className = 'result-label';
+  label.id = `res-${idea.id}`;
+  label.textContent = 'How did it go?';
+  wrap.setAttribute('aria-labelledby', label.id);
+  const row = document.createElement('div');
+  row.className = 'result-row';
+  const paint = () =>
+    row.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.value === (idea.result ?? ''))));
+  for (const [k, name] of RESULTS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'result-btn';
+    b.value = k;
+    b.textContent = name;
+    b.addEventListener('click', async () => {
+      const next = idea.result === k ? null : k; // a second tap clears it
+      let saved;
+      try {
+        saved = await updateIdea(idea.id, { result: next });
+      } catch {
+        $('doneStatus').textContent = "Couldn't save. Try again.";
+        return;
+      }
+      if (!saved) return;
+      idea.result = next;
+      done = done.map((i) => (i.id === idea.id ? { ...i, result: next } : i));
+      paint();
+      const meta = doneList.querySelector(`[aria-controls="done-${CSS.escape(idea.id)}"] .done-meta`);
+      if (meta) meta.textContent = doneMeta(idea);
+      const hits = done.filter((i) => i.result === 'hit').length;
+      const thisWeek = startOfWeek(Date.now());
+      const weekN = done.filter((i) => i.doneAt >= thisWeek).length;
+      $('doneSummary').textContent = `${done.length} ${plural.select(done.length) === 'one' ? 'post' : 'posts'} in total · ${weekN} this week${hits ? ` · ${hits} landed` : ''}`;
+      $('doneStatus').textContent = next ? `Marked ${name}.` : 'Mark cleared.';
+    });
+    row.append(b);
+  }
+  paint();
+  wrap.append(label, row);
+  return wrap;
+}
+
+// Do it again: a fresh copy of the idea goes in the jar; the post stays in Posted.
+async function doItAgain(idea, btn) {
+  let fresh;
+  try {
+    fresh = await addIdea({ text: idea.text, platform: idea.platform, from: idea.id });
+  } catch {
+    $('doneStatus').textContent = "Couldn't add it. Try again.";
+    return;
+  }
+  ideas.push(fresh);
+  scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
+  renderCount();
+  btn.textContent = 'In the jar';
+  setTimeout(() => (btn.textContent = 'Do it again'), 1600);
+  $('doneStatus').textContent = `A fresh copy is in the jar. ${countText(ideas.length)}.`;
+}
+
 function weekLabel(start) {
   const thisWeek = startOfWeek(Date.now());
   const lastWeek = startOfWeek(thisWeek - 864e5);
@@ -1612,7 +1799,7 @@ async function reuseIdea(idea) {
     return;
   }
   ideas.push(back);
-  scene.setIdeas(ideas);
+  scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
   renderCount();
   await refreshDoneCount();
   renderDone();

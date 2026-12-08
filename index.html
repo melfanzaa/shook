@@ -126,6 +126,12 @@
     </main>
     </div>
 
+    <!-- Undo, for a few seconds after something leaves where it was. -->
+    <div class="toast" id="toast" hidden>
+      <span id="toastText"></span>
+      <button class="toast-undo" id="toastUndo" type="button">Undo</button>
+    </div>
+
     <dialog class="sheet" id="addSheet" aria-labelledby="addTitle">
       <form id="addForm" novalidate>
         <span class="grabber" aria-hidden="true"></span>
@@ -175,6 +181,7 @@
       <fieldset class="done-filter" id="doneFilter">
         <legend class="sr-only">Platform</legend>
         <label class="chip chip-all"><input type="radio" name="doneFilter" value="" checked /><span>All</span></label>
+        <label class="chip chip-all"><input type="radio" name="doneFilter" value="hit" /><span>Landed</span></label>
         <label class="chip" style="--note: #ffe27a"><input type="radio" name="doneFilter" value="X" /><span>X</span></label>
         <label class="chip" style="--note: #ffb3c1"><input type="radio" name="doneFilter" value="Threads" /><span>Threads</span></label>
         <label class="chip" style="--note: #ffc48a"><input type="radio" name="doneFilter" value="Instagram" /><span>Instagram</span></label>

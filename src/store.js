@@ -52,8 +52,9 @@ export async function doneIdeas() {
   return (await allIdeas()).filter((i) => i.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
 }
 
-export async function addIdea({ text, platform }) {
+export async function addIdea({ text, platform, from }) {
   const idea = { id: newId(), text, platform, createdAt: Date.now(), done: false, brief: emptyBrief() };
+  if (from) Object.assign(idea, { from, sample: false }); // made again from a posted idea: yours
   await run('readwrite', (s) => s.put(idea));
   return idea;
 }
@@ -68,6 +69,12 @@ export async function updateIdea(id, patch) {
   const next = { ...idea, ...patch, updatedAt: Date.now() };
   await run('readwrite', (s) => s.put(next));
   return next;
+}
+
+// Writes a whole record back, as it was (undo after a delete).
+export async function putIdea(idea) {
+  await run('readwrite', (s) => s.put(idea));
+  return idea;
 }
 
 export async function deleteIdea(id) {
@@ -90,7 +97,8 @@ export async function importIdeas(list) {
 // Examples: every visit swaps the untouched ones for a fresh random handful.
 // An example you start a brief on, pin or finish is yours and stays.
 const isBlank = (b) => !b || [b.hook, ...(b.points ?? []), b.cta].every((v) => !v);
-const isExample = (i) => i.sample || EXAMPLE_TEXTS.has(i.text);
+// sample: false marks an idea as yours even when its text matches an example.
+const isExample = (i) => i.sample || (i.sample !== false && EXAMPLE_TEXTS.has(i.text));
 
 // Read, clear and refill in one transaction, so two tabs opening at once
 // can't both add a handful.
