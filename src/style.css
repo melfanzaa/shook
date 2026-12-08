@@ -36,6 +36,7 @@
   --note-ink: #2b2b2b;
   --hand: 'Shantell Sans', 'Comic Sans MS', cursive;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  --wall-base: #f7f6f3; /* the untinted wall, for the wall swatches */
   /* One view of the room: the wall, or the jar on its shelf. */
   --view: max(100dvh, 560px);
 }
@@ -46,6 +47,7 @@
   color-scheme: dark;
   --bg: #1c1b19;
   --bg-rgb: 28 27 25;
+  --wall-base: #1c1b19;
   --surface: #292825;
   --surface-rgb: 41 40 37;
   --ink: #ecebe6;
@@ -70,6 +72,76 @@
     inset 0px 1px 0px 0px oklch(1 0 0 / 0.2),
     0px 1px 2px 0px oklch(0 0 0 / 0.3),
     0px 4px 12px -2px oklch(0 0 0 / 0.36);
+}
+
+/* ---------- Walls: a pattern and, for some, a tint. Chosen in the room sheet,
+   stored in localStorage `shook:wall`, set as data-wall on <html>. ---------- */
+:root {
+  --plaster: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.32 0 0 0 0 0.28 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --dots: radial-gradient(circle at center, rgb(var(--ink-rgb) / 0.14) 0.9px, transparent 1.4px);
+  --wall-image: var(--dots);
+  --wall-size: 22px 22px;
+}
+:root[data-wall='grid'] {
+  --wall-image: linear-gradient(rgb(var(--ink-rgb) / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ink-rgb) / 0.07) 1px, transparent 1px);
+  --wall-size: 22px 22px, 22px 22px;
+}
+:root[data-wall='lines'] {
+  --wall-image: linear-gradient(transparent 27px, rgb(var(--ink-rgb) / 0.08) 27px);
+  --wall-size: 100% 28px;
+}
+:root[data-wall='plain'] {
+  --wall-image: linear-gradient(transparent, transparent);
+  --wall-size: 100% 100%;
+}
+/* Cork: warm, speckled, no dots. */
+:root[data-wall='cork'] {
+  --wall-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.3 0 0 0 0 0.16 0 0 0 0.32 -0.06'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23c)'/%3E%3C/svg%3E");
+  --wall-size: 140px 140px;
+}
+/* Tinted walls: a touch of colour; greys darkened to keep 4.5:1. */
+:root[data-wall='sage'] {
+  --bg: #eef1ea;
+  --bg-rgb: 238 241 234;
+}
+:root[data-wall='sky'] {
+  --bg: #ebf0f4;
+  --bg-rgb: 235 240 244;
+}
+:root[data-wall='blush'] {
+  --bg: #f6eeec;
+  --bg-rgb: 246 238 236;
+}
+:root:is([data-wall='sage'], [data-wall='sky'], [data-wall='blush']) {
+  --ink-2: #5f645f;
+  --ink-display-muted: #7d827e;
+}
+:root[data-wall='cork'] {
+  --bg: #ebdfc9;
+  --bg-rgb: 235 223 201;
+  --ink-2: #55584f;
+  --ink-display-muted: #757870;
+}
+:root[data-theme='dark'][data-wall='sage'] {
+  --bg: #191c19;
+  --bg-rgb: 25 28 25;
+}
+:root[data-theme='dark'][data-wall='sky'] {
+  --bg: #181b1e;
+  --bg-rgb: 24 27 30;
+}
+:root[data-theme='dark'][data-wall='blush'] {
+  --bg: #1e1a1a;
+  --bg-rgb: 30 26 26;
+}
+:root[data-theme='dark'][data-wall='cork'] {
+  --bg: #2a241c;
+  --bg-rgb: 42 36 28;
+}
+:root[data-theme='dark']:is([data-wall='sage'], [data-wall='sky'], [data-wall='blush'], [data-wall='cork']) {
+  --ink-2: #a29f98;
+  --ink-display-muted: #75726c;
 }
 
 /* Paper stays paper: controls drawn on a sticky note keep the light tokens. */
@@ -138,11 +210,9 @@ body {
   inset: 0 0 auto;
   height: calc(var(--view) * 2);
   background-color: var(--bg);
-  /* A fine grey dot grid over faint plaster grain: the same wall everywhere. */
-  background-image:
-    radial-gradient(circle at center, rgb(var(--ink-rgb) / 0.14) 0.9px, transparent 1.4px),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.32 0 0 0 0 0.28 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 22px 22px, 180px 180px;
+  /* The wall's pattern over faint plaster grain (see "Walls" below). */
+  background-image: var(--wall-image), var(--plaster);
+  background-size: var(--wall-size), 180px 180px;
   background-position: center top;
   /* The camera: the jar's view by default, the wall above it on request. */
   transform: translateY(calc(var(--view) * -1));
@@ -1358,6 +1428,98 @@ dialog::backdrop {
   margin: 12px 0 0;
   text-align: center;
   font-size: 0.875rem;
+}
+
+/* ---------- Wall picker ---------- */
+.wall-list {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.wall-list legend {
+  margin-bottom: 8px;
+}
+.wall-opt {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.wall-opt input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatch {
+  width: 100%;
+  height: 2.75rem;
+  border-radius: 12px;
+  background-color: var(--wall-base);
+  background-image: var(--dots);
+  background-size: 11px 11px;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.12);
+  pointer-events: none;
+}
+.swatch[data-w='grid'] {
+  background-image: linear-gradient(rgb(var(--ink-rgb) / 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ink-rgb) / 0.12) 1px, transparent 1px);
+  background-size: 11px 11px;
+}
+.swatch[data-w='lines'] {
+  background-image: linear-gradient(transparent 10px, rgb(var(--ink-rgb) / 0.14) 10px);
+  background-size: 100% 11px;
+}
+.swatch[data-w='plain'] {
+  background-image: none;
+}
+.swatch[data-w='sage'] {
+  background-color: #eef1ea;
+}
+.swatch[data-w='sky'] {
+  background-color: #ebf0f4;
+}
+.swatch[data-w='blush'] {
+  background-color: #f6eeec;
+}
+.swatch[data-w='cork'] {
+  background-color: #ebdfc9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.3 0 0 0 0 0.16 0 0 0 0.32 -0.06'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23c)'/%3E%3C/svg%3E");
+  background-size: 70px 70px;
+}
+:root[data-theme='dark'] .swatch[data-w='sage'] {
+  background-color: #191c19;
+}
+:root[data-theme='dark'] .swatch[data-w='sky'] {
+  background-color: #181b1e;
+}
+:root[data-theme='dark'] .swatch[data-w='blush'] {
+  background-color: #1e1a1a;
+}
+:root[data-theme='dark'] .swatch[data-w='cork'] {
+  background-color: #2a241c;
+}
+.wall-opt:has(input:checked) {
+  color: var(--ink);
+  font-weight: 500;
+}
+.wall-opt:has(input:checked) .swatch {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--ink-rgb) / 0.12),
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
+}
+.wall-opt:has(input:focus-visible) .swatch {
+  outline: 2px solid var(--ink);
+  outline-offset: 6px;
 }
 
 /* ---------- Mix two ideas ---------- */

@@ -70,7 +70,8 @@ function applyTheme() {
   const t = themeChoice();
   const dark = t === 'dark' || (t === 'auto' && systemDark.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#1C1B19' : '#F7F6F3';
+  // The browser bar takes the wall's colour, tint included.
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || (dark ? '#1C1B19' : '#F7F6F3');
   scene.setDark(dark);
   $('themeBtn').setAttribute('aria-pressed', String(dark));
 }
@@ -1481,6 +1482,8 @@ const drawPreviews = () => {
 $('vesselBtn').addEventListener('click', async () => {
   if (scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
   renderVessels();
+  const wall = document.documentElement.dataset.wall || 'dots';
+  for (const r of $('wallList').querySelectorAll('input')) r.checked = r.value === wall;
   await openDialog(vesselSheet);
   drawPreviews(); // once they have a size on screen
   $('vesselList').querySelector('input:checked')?.focus();
@@ -1492,6 +1495,16 @@ $('vesselList').addEventListener('change', (e) => {
   renderNav(); // the tab's new name has a new width
   sound.seat();
   say(`Your notes are in the ${vesselName(id).toLowerCase()} now.`);
+});
+// The wall behind everything: a pattern, sometimes a tint.
+const WALL = 'shook:wall';
+$('wallList').addEventListener('change', (e) => {
+  const w = e.target.value;
+  localStorage.setItem(WALL, w);
+  document.documentElement.dataset.wall = w;
+  applyTheme(); // the browser bar follows the wall's colour
+  sound.fold();
+  say(`${e.target.nextElementSibling.nextElementSibling.textContent} wall.`);
 });
 $('vesselDone').addEventListener('click', () => closeDialog(vesselSheet).then(() => $('vesselBtn').focus()));
 vesselSheet.addEventListener('cancel', (e) => {
