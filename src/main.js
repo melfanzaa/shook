@@ -1383,6 +1383,12 @@ async function endDrag(dropped = false) {
     d.note.classList.remove('away');
     return;
   }
+  if (!moved) {
+    // Gone from the store (another tab took it): drop the note.
+    pinned = pinned.filter((i) => i.id !== d.idea.id);
+    renderWall();
+    return;
+  }
   pinned = pinned.map((i) => (i.id === moved.id ? moved : i));
   renderWall();
   sound.seat();
@@ -1762,7 +1768,9 @@ async function saveDraft() {
   clearTimeout(saveTimer);
   if (!briefIdea) return;
   try {
-    briefIdea = await updateIdea(briefIdea.id, { brief: readBrief() });
+    const saved = await updateIdea(briefIdea.id, { brief: readBrief() });
+    if (!saved) return; // gone from the store: keep the card as it is
+    briefIdea = saved;
     if (!stamp.classList.contains('on')) briefSaved.textContent = 'Draft saved';
   } catch {
     briefSaved.textContent = "Couldn't save the draft. Keep typing to try again.";
@@ -1972,12 +1980,18 @@ async function pickDay(k) {
   dayChips.querySelector('[aria-pressed="true"]')?.focus();
   if (briefSource !== 'wall' || !briefIdea) return;
   // On the wall the change is saved and the note moves to its day right away.
+  let saved;
   try {
-    briefIdea = await updateIdea(briefIdea.id, { planDate: k });
+    saved = await updateIdea(briefIdea.id, { planDate: k });
   } catch {
     briefSaved.textContent = "Couldn't save the day. Pick it again.";
     return;
   }
+  if (!saved) {
+    briefSaved.textContent = "Couldn't find this idea. Close the card and try again.";
+    return;
+  }
+  briefIdea = saved;
   pinned = pinned.map((i) => (i.id === briefIdea.id ? briefIdea : i));
   // Follow the note to its new day, so it's there when the card turns back.
   if (nextDays().map(dayKey).includes(k)) wallDay = k;
@@ -2163,6 +2177,10 @@ $('toWall').addEventListener('click', async () => {
     idea = await updateIdea(id, { brief: readBrief(), onWall: true, wallAt: Date.now(), planDate: briefDay });
   } catch {
     briefSaved.textContent = "Couldn't pin it. Your draft is saved.";
+    return;
+  }
+  if (!idea) {
+    briefSaved.textContent = "Couldn't find this idea. Close the card and try again.";
     return;
   }
   await closeBrief({ gone: true });
@@ -2969,6 +2987,7 @@ async function reuseIdea(idea) {
     $('doneStatus').textContent = "Couldn't move it. Try again.";
     return;
   }
+  if (!back) return;
   ideas.push(back);
   scene.setIdeas(ideas.filter((i) => i.id !== scene.revealed?.id));
   renderCount();
