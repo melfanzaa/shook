@@ -60,6 +60,10 @@
         <div class="week" id="week" aria-label="This week"></div>
         <div class="wall-days" id="wallDays"></div>
         <div class="wall-actions">
+          <button class="pill" id="openDone" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            Posted <span class="pill-count" id="doneCount"></span>
+          </button>
           <button class="pill" id="toJar" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" /></svg>
             Back to the jar
@@ -143,6 +147,25 @@
         </div>
         <button class="danger-link" type="button" id="deleteIdea" hidden>Delete this idea</button>
       </form>
+    </dialog>
+
+    <dialog class="sheet done-sheet" id="doneSheet" aria-labelledby="doneTitle">
+      <span class="grabber" aria-hidden="true"></span>
+      <h2 class="sheet-title" id="doneTitle">Posted</h2>
+      <p class="done-summary" id="doneSummary"></p>
+      <fieldset class="done-filter" id="doneFilter">
+        <legend class="sr-only">Platform</legend>
+        <label class="chip chip-all"><input type="radio" name="doneFilter" value="" checked /><span>All</span></label>
+        <label class="chip" style="--note: #ffe27a"><input type="radio" name="doneFilter" value="X" /><span>X</span></label>
+        <label class="chip" style="--note: #ffb3c1"><input type="radio" name="doneFilter" value="Threads" /><span>Threads</span></label>
+        <label class="chip" style="--note: #ffc48a"><input type="radio" name="doneFilter" value="Instagram" /><span>Instagram</span></label>
+        <label class="chip" style="--note: #a9d8f5"><input type="radio" name="doneFilter" value="TikTok" /><span>TikTok</span></label>
+      </fieldset>
+      <div class="done-list" id="doneList"></div>
+      <p class="sr-only" id="doneStatus" role="status"></p>
+      <div class="sheet-actions">
+        <button class="pill" type="button" id="doneClose">Close</button>
+      </div>
     </dialog>
 
     <dialog class="sheet" id="dataSheet" aria-labelledby="dataTitle" aria-describedby="dataText">

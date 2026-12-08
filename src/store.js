@@ -47,6 +47,11 @@ export async function wallIdeas() {
   return (await allIdeas()).filter((i) => i.onWall && !i.done).sort((a, b) => (b.wallAt ?? 0) - (a.wallAt ?? 0));
 }
 
+// Finished ideas (copied or posted), newest first.
+export async function doneIdeas() {
+  return (await allIdeas()).filter((i) => i.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+}
+
 export async function addIdea({ text, platform }) {
   const idea = { id: newId(), text, platform, createdAt: Date.now(), done: false, brief: emptyBrief() };
   await run('readwrite', (s) => s.put(idea));

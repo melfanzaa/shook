@@ -1305,3 +1305,194 @@ dialog::backdrop {
   color: var(--note, #ffe27a);
   font-weight: 400;
 }
+
+/* ---------- Posted archive ---------- */
+
+.wall-actions {
+  gap: 10px;
+}
+.pill-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(31, 36, 33, 0.07);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.done-sheet {
+  height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
+}
+.done-sheet:not([open]) {
+  display: none;
+}
+.done-sheet .sheet-title {
+  margin-bottom: 4px;
+}
+.done-summary {
+  margin: 0 0 14px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.done-filter {
+  display: flex;
+  gap: 6px;
+  margin: 0 -20px 6px;
+  padding: 2px 20px 8px;
+  border: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.done-filter::-webkit-scrollbar {
+  display: none;
+}
+.done-filter .chip {
+  flex: none;
+}
+.done-filter .chip span {
+  min-height: 2.25rem;
+  padding: 0 14px 0 10px;
+}
+.done-filter .chip-all span {
+  padding-left: 14px;
+}
+.done-filter .chip-all span::before {
+  display: none;
+}
+.done-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -20px 12px;
+  padding: 0 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.done-week {
+  margin: 14px 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.done-week span {
+  font-weight: 400;
+}
+.done-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--shadow-border);
+}
+.done-items > li + li {
+  border-top: 1px solid var(--line);
+}
+.done-item {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 13px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.done-item:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 18px;
+}
+.done-swatch {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: var(--note);
+  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.1);
+}
+.done-text {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.done-meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+.done-chevron {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate 200ms var(--ease-out);
+}
+.done-item[aria-expanded='true'] .done-chevron {
+  rotate: 180deg;
+}
+/* The brief, written out under the idea. */
+.done-brief {
+  padding: 0 14px 14px 40px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.done-brief dl {
+  margin: 0 0 12px;
+}
+.done-brief dt {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.done-brief dd {
+  margin: 1px 0 0;
+  font-family: var(--hand);
+  font-weight: 300;
+  font-size: 0.9375rem;
+}
+.done-brief ol {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.done-brief .empty {
+  color: var(--ink-2);
+  font-family: inherit;
+  font-style: italic;
+}
+.done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.done-actions .pill {
+  min-height: 2.5rem;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+.done-empty {
+  margin: 40px auto;
+  max-width: 26ch;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}

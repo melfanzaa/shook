@@ -4,7 +4,7 @@ import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
 import { formatFor, pickHooks } from './prompts.js';
-import { dealFreshExamples, openIdeas, wallIdeas, deleteIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief } from './store.js';
+import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('jar');
@@ -740,6 +740,7 @@ $('restoreFile').addEventListener('change', async (e) => {
   scene.setIdeas(ideas, { settle: true });
   renderCount();
   renderWall();
+  refreshDoneCount();
   dataMessage(`Restored ${list.length} ${plural.select(list.length) === 'one' ? 'idea' : 'ideas'}.`);
 });
 
@@ -1092,6 +1093,7 @@ briefForm.addEventListener('submit', async (e) => {
   renderCount();
   showHome();
   $('shake').focus();
+  refreshDoneCount();
   const weekText = await weekLine();
   hint.textContent = `Brief copied.${weekText}`;
   say(`Brief copied as Markdown. Idea marked done.${weekText}`);
@@ -1138,12 +1140,203 @@ $('posted').addEventListener('click', async () => {
   await closeBrief({ gone: true });
   pinned = pinned.filter((i) => i.id !== id);
   renderWall();
+  refreshDoneCount();
   $('wallTitle').focus({ preventScroll: true });
   const weekText = await weekLine();
   say(`Marked as posted. Taken off the wall.${weekText}`);
   const empty = $('wallEmpty');
   if (!pinned.length) empty.textContent = `Posted.${weekText} Finish another brief to plan the next one.`;
 });
+
+/* ---------- Posted: everything finished, by week ---------- */
+
+const doneSheet = $('doneSheet');
+const doneList = $('doneList');
+let done = [];
+let doneFilter = '';
+
+const startOfWeek = (t) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
+};
+const shortDate = (t) => new Date(t).toLocaleDateString('en', { day: 'numeric', month: 'short' });
+
+async function refreshDoneCount() {
+  done = await doneIdeas().catch(() => []);
+  const btn = $('openDone');
+  btn.hidden = done.length === 0;
+  $('doneCount').textContent = done.length;
+  btn.setAttribute('aria-label', `Posted, ${done.length}`);
+}
+
+function doneBrief(idea) {
+  const b = { ...emptyBrief(), ...idea.brief };
+  const box = document.createElement('div');
+  box.className = 'done-brief';
+  box.id = `done-${idea.id}`;
+  const dl = document.createElement('dl');
+  const field = (label, value) => {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    if (Array.isArray(value)) {
+      const ol = document.createElement('ol');
+      value.forEach((v) => {
+        const li = document.createElement('li');
+        li.textContent = v || '—';
+        ol.append(li);
+      });
+      dd.append(ol);
+    } else if (value) dd.textContent = value;
+    else {
+      dd.textContent = 'Not written';
+      dd.className = 'empty';
+    }
+    dl.append(dt, dd);
+  };
+  field('Hook', b.hook);
+  if (b.points.some(Boolean)) field('Key points', b.points);
+  else field('Key points', '');
+  field('CTA', b.cta);
+  const actions = document.createElement('div');
+  actions.className = 'done-actions';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'pill';
+  copy.textContent = 'Copy brief';
+  copy.addEventListener('click', async () => {
+    const ok = await copyText(briefMarkdown(idea, b));
+    copy.textContent = ok ? 'Copied' : "Couldn't copy";
+    $('doneStatus').textContent = ok ? 'Brief copied as Markdown.' : "Couldn't copy.";
+    setTimeout(() => (copy.textContent = 'Copy brief'), 1600);
+  });
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'pill';
+  again.textContent = 'Back in the jar';
+  again.addEventListener('click', () => reuseIdea(idea));
+  actions.append(copy, again);
+  box.append(dl, actions);
+  return box;
+}
+
+function doneRow(idea) {
+  const li = document.createElement('li');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'done-item';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', `done-${idea.id}`);
+  btn.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
+  const sw = document.createElement('span');
+  sw.className = 'done-swatch';
+  const text = document.createElement('span');
+  text.className = 'done-text';
+  text.textContent = idea.text;
+  const meta = document.createElement('span');
+  meta.className = 'done-meta';
+  meta.textContent = `${idea.platform} · ${new Date(idea.doneAt).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  text.append(meta);
+  btn.append(sw, text);
+  btn.insertAdjacentHTML('beforeend', '<svg class="done-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>');
+  const panel = doneBrief(idea);
+  panel.hidden = true;
+  btn.addEventListener('click', () => {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    panel.hidden = !open;
+  });
+  li.append(btn, panel);
+  return li;
+}
+
+function renderDone() {
+  const list = doneFilter ? done.filter((i) => i.platform === doneFilter) : done;
+  const thisWeek = startOfWeek(Date.now());
+  const weekN = done.filter((i) => i.doneAt >= thisWeek).length;
+  $('doneSummary').textContent = `${done.length} ${plural.select(done.length) === 'one' ? 'post' : 'posts'} in total · ${weekN} this week`;
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.className = 'done-empty';
+    p.textContent = done.length
+      ? `No ${doneFilter} posts yet.`
+      : 'Nothing posted yet. Copy a brief, or mark a wall note Posted, and it lands here.';
+    doneList.replaceChildren(p);
+    return;
+  }
+  const weeks = new Map();
+  for (const i of list) {
+    const w = startOfWeek(i.doneAt ?? 0);
+    if (!weeks.has(w)) weeks.set(w, []);
+    weeks.get(w).push(i);
+  }
+  doneList.replaceChildren(
+    ...[...weeks].flatMap(([w, items]) => {
+      const h = document.createElement('h3');
+      h.className = 'done-week';
+      h.textContent = weekLabel(w);
+      const n = document.createElement('span');
+      n.textContent = ` · ${items.length}`;
+      h.append(n);
+      const ul = document.createElement('ul');
+      ul.className = 'done-items';
+      ul.append(...items.map(doneRow));
+      return [h, ul];
+    })
+  );
+}
+
+function weekLabel(start) {
+  const thisWeek = startOfWeek(Date.now());
+  const lastWeek = startOfWeek(thisWeek - 864e5);
+  if (start === thisWeek) return 'This week';
+  if (start === lastWeek) return 'Last week';
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return `${shortDate(start)} – ${shortDate(end.getTime())}`;
+}
+
+// A finished idea goes back in the jar to be used again.
+async function reuseIdea(idea) {
+  let back;
+  try {
+    back = await updateIdea(idea.id, { done: false, doneAt: null, onWall: false, sample: false });
+  } catch {
+    $('doneStatus').textContent = "Couldn't move it. Try again.";
+    return;
+  }
+  ideas.push(back);
+  scene.setIdeas(ideas);
+  renderCount();
+  await refreshDoneCount();
+  renderDone();
+  $('doneStatus').textContent = `Back in the jar. ${countText(ideas.length)}.`;
+  if (!done.length) closeDialog(doneSheet);
+}
+
+$('openDone').addEventListener('click', async () => {
+  await refreshDoneCount();
+  doneFilter = '';
+  $('doneFilter').querySelector('input[value=""]').checked = true;
+  renderDone();
+  doneList.scrollTop = 0;
+  openDialog(doneSheet);
+});
+$('doneFilter').addEventListener('change', (e) => {
+  doneFilter = e.target.value;
+  renderDone();
+  doneList.scrollTop = 0;
+});
+$('doneClose').addEventListener('click', () => closeDialog(doneSheet));
+doneSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeDialog(doneSheet);
+});
+doneSheet.addEventListener('click', (e) => {
+  if (e.target === doneSheet) closeDialog(doneSheet);
+});
+doneSheet.addEventListener('close', () => $('openDone').hidden || $('openDone').focus({ preventScroll: true }));
+refreshDoneCount();
 
 // Audio can only start after a gesture.
 window.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
