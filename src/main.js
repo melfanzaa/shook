@@ -1,0 +1,968 @@
+import './style.css';
+import { JarScene } from './jar.js';
+import { PaperSound } from './audio.js';
+import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
+
+import { formatFor, pickHooks } from './prompts.js';
+import { dealFreshExamples, openIdeas, wallIdeas, deleteIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief } from './store.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('jar');
+const countEl = $('count');
+const muteBtn = $('mute');
+const announce = $('announce');
+const hint = $('hint');
+const homeActions = $('homeActions');
+const revealActions = $('revealActions');
+
+const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = () => reducedQuery.matches;
+const sound = new PaperSound();
+
+const scene = new JarScene(canvas, {
+  reducedMotion: reducedQuery.matches,
+  onCollide: (speed, onGlass) => sound.hit(speed, onGlass),
+  onEvent: (name) => {
+    if (name === 'fold') sound.fold();
+    else if (name === 'lift') sound.lift();
+    else if (name === 'seat') sound.seat();
+  },
+  onRevealTap: () => openBrief(),
+  onShaken: () => revealOne(),
+});
+// Notes are painted on a canvas: redraw them once the handwriting font arrives.
+document.fonts.load('300 16px "Shantell Sans"').then(() => scene.refreshSprites());
+// Dev only: __jar.timeScale = 0.1 replays every motion at a tenth of the speed.
+if (import.meta.env.DEV) window.__jar = scene;
+reducedQuery.addEventListener('change', (e) => scene.setReducedMotion(e.matches));
+
+/* ---------- ideas and count ---------- */
+
+let ideas = [];
+let pinned = []; // planned posts on the wall, newest first
+const plural = new Intl.PluralRules('en');
+const countText = (n) =>
+  n === 0 ? 'The jar is empty' : `${n} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} in the jar`;
+const renderCount = () => (countEl.textContent = countText(ideas.length));
+const say = (msg) => {
+  // Clearing first makes a repeated message announce again.
+  announce.textContent = '';
+  requestAnimationFrame(() => (announce.textContent = msg));
+};
+const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+const homeHint = isTouch ? 'Shake your phone, or drag the jar.' : 'Drag the jar, or click Shake.';
+
+// Fresh random examples on every visit, on top of your own ideas.
+const EXAMPLES_PER_VISIT = 20;
+
+async function init() {
+  try {
+    await dealFreshExamples(EXAMPLES_PER_VISIT);
+    ideas = await openIdeas();
+    pinned = await wallIdeas();
+  } catch {
+    hint.textContent = "Ideas can't be saved in this browser.";
+  }
+  scene.setIdeas(ideas, { settle: true });
+  renderCount();
+  renderWall();
+  if (location.hash === '#wall') setView(true, { instant: true });
+}
+init();
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+const pause = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 150) : ms));
+
+/* ---------- states: home or a note in front of the jar ---------- */
+
+// Edit and close sit on the revealed note's top-right corner.
+const noteTools = $('noteTools');
+const noteClose = $('noteClose');
+function placeClose() {
+  const r = scene.slipRect();
+  if (!r) return;
+  const stage = $('stage').getBoundingClientRect();
+  noteTools.style.left = `${Math.round(r.x + r.w / 2 - stage.left - 4)}px`;
+  noteTools.style.top = `${Math.round(r.y - r.h / 2 - stage.top + 4)}px`;
+}
+function showClose(on) {
+  noteTools.hidden = !on;
+  if (on) placeClose();
+}
+
+function showHome() {
+  showClose(false);
+  const hadFocus = revealActions.contains(document.activeElement) || noteTools.contains(document.activeElement);
+  revealActions.hidden = true;
+  homeActions.hidden = false;
+  hint.textContent = ideas.length ? homeHint : 'Add your first idea to fill the jar.';
+  if (hadFocus) $('shake').focus();
+}
+
+function showReveal() {
+  const hadFocus = homeActions.contains(document.activeElement);
+  homeActions.hidden = true;
+  revealActions.hidden = false;
+  showClose(true);
+  hint.textContent = `${isTouch ? 'Tap' : 'Click'} the note to make a brief.`;
+  if (hadFocus) $('makeBrief').focus();
+}
+
+async function revealOne() {
+  if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
+  if (!scene.papers.length) {
+    hint.textContent = 'The jar is empty. Add an idea first.';
+    return;
+  }
+  const slip = await scene.reveal();
+  if (!slip) return;
+  showReveal();
+  // The note is drawn on a canvas, so its words go to screen readers here.
+  say(`${slip.platform} idea: ${slip.text}`);
+}
+
+$('shake').addEventListener('click', () => {
+  if (!scene.papers.length) {
+    hint.textContent = 'The jar is empty. Add an idea first.';
+    return;
+  }
+  scene.shake();
+});
+
+async function putBack() {
+  if (scene.busy || !scene.revealed || briefSheet.open) return;
+  showClose(false);
+  await scene.putBack();
+  showHome();
+  say('Idea put back in the jar.');
+}
+$('putBack').addEventListener('click', putBack);
+noteClose.addEventListener('click', putBack);
+
+// Escape steps back: a revealed note goes back in the jar, the wall pans down.
+// Open dialogs handle their own Escape.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (scene.revealed) putBack();
+  else if (atWall) closeWall();
+});
+$('makeBrief').addEventListener('click', () => openBrief());
+
+/* ---------- dialogs: open and close with a transition ---------- */
+
+async function openDialog(d) {
+  d.showModal();
+  await nextFrame();
+  d.classList.add('open');
+}
+
+async function closeDialog(d, ms = 200) {
+  d.classList.remove('open');
+  await pause(ms);
+  d.close();
+}
+
+/* ---------- Add sheet ---------- */
+
+const addSheet = $('addSheet');
+const addForm = $('addForm');
+const ideaText = $('ideaText');
+const ideaError = $('ideaError');
+const ideaCount = $('ideaCount');
+const LAST_PLATFORM = 'shook:platform';
+
+const addTitle = $('addTitle');
+const addSubmit = $('addSubmit');
+const deleteBtn = $('deleteIdea');
+let editing = null; // the idea being edited, or null when adding
+let deleteArmed = 0;
+
+function disarmDelete() {
+  clearTimeout(deleteArmed);
+  deleteArmed = 0;
+  deleteBtn.classList.remove('armed');
+  deleteBtn.textContent = 'Delete this idea';
+}
+
+function setError(msg) {
+  ideaError.textContent = msg;
+  ideaText.setAttribute('aria-invalid', String(Boolean(msg)));
+}
+
+// One sheet for adding and editing.
+function openIdeaSheet(idea = null) {
+  editing = idea;
+  addForm.reset();
+  setError('');
+  disarmDelete();
+  addTitle.textContent = idea ? 'Edit idea' : 'New idea';
+  addSubmit.textContent = idea ? 'Save' : 'Drop it in';
+  deleteBtn.hidden = !idea;
+  ideaText.value = idea?.text ?? '';
+  ideaCount.textContent = `${ideaText.value.length}/140`;
+  const platform = idea?.platform ?? localStorage.getItem(LAST_PLATFORM);
+  const radio = addForm.querySelector(`input[value="${platform}"]`);
+  if (radio) radio.checked = true;
+  openDialog(addSheet);
+}
+
+$('add').addEventListener('click', () => {
+  if (scene.busy || scene.revealed) return;
+  openIdeaSheet();
+});
+
+$('noteEdit').addEventListener('click', async () => {
+  const slip = scene.revealed;
+  if (!slip || scene.busy) return;
+  openIdeaSheet((await getIdea(slip.id)) ?? { id: slip.id, text: slip.text, platform: slip.platform });
+});
+
+async function closeIdeaSheet() {
+  const wasEditing = editing;
+  disarmDelete();
+  await closeDialog(addSheet);
+  editing = null;
+  if (wasEditing && scene.revealed) $('noteEdit').focus();
+}
+
+// Delete takes two taps; the first one only arms it for a few seconds.
+deleteBtn.addEventListener('click', async () => {
+  if (!editing) return;
+  if (!deleteArmed) {
+    deleteBtn.classList.add('armed');
+    deleteBtn.textContent = 'Tap again to delete';
+    deleteArmed = setTimeout(disarmDelete, 4000);
+    return;
+  }
+  const id = editing.id;
+  try {
+    await deleteIdea(id);
+  } catch {
+    setError("Couldn't delete. Try again.");
+    return;
+  }
+  disarmDelete();
+  await closeDialog(addSheet);
+  editing = null;
+  if (scene.revealed?.id === id) scene.discardRevealed();
+  ideas = ideas.filter((i) => i.id !== id);
+  renderCount();
+  showHome();
+  $('shake').focus();
+  hint.textContent = 'Idea deleted.';
+  say(`Idea deleted. ${countText(ideas.length)}.`);
+});
+
+ideaText.addEventListener('input', () => {
+  ideaCount.textContent = `${ideaText.value.length}/140`;
+  if (ideaText.value.trim()) setError('');
+});
+// One sentence: Enter saves instead of starting a new line.
+ideaText.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    addForm.requestSubmit();
+  }
+});
+
+$('addCancel').addEventListener('click', closeIdeaSheet);
+addSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeIdeaSheet();
+});
+// A tap on the dimmed backdrop closes the sheet.
+addSheet.addEventListener('click', (e) => {
+  if (e.target === addSheet) closeIdeaSheet();
+});
+
+addForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = ideaText.value.replace(/\s+/g, ' ').trim();
+  if (!text) {
+    setError('Write your idea first.');
+    ideaText.focus();
+    return;
+  }
+  const platform = new FormData(addForm).get('platform');
+  if (editing) {
+    let idea;
+    try {
+      // An edited example is yours now: it stays across visits.
+      idea = await updateIdea(editing.id, { text, platform, sample: false });
+    } catch {
+      setError("Couldn't save. Try again.");
+      return;
+    }
+    await closeIdeaSheet();
+    if (!idea) return;
+    ideas = ideas.map((i) => (i.id === idea.id ? idea : i));
+    scene.updateRevealed(idea);
+    placeClose();
+    say(`Idea updated: ${idea.text}`);
+    return;
+  }
+  localStorage.setItem(LAST_PLATFORM, platform);
+  let idea;
+  try {
+    idea = await addIdea({ text, platform });
+  } catch {
+    setError("Couldn't save. Try again.");
+    return;
+  }
+  await closeDialog(addSheet);
+  $('add').focus();
+  ideas.push(idea);
+  // If the jar is mid-move the note goes straight in.
+  if (!(await scene.drop(idea))) scene.setIdeas(ideas);
+  renderCount();
+  showHome();
+  say(`Idea added. ${countText(ideas.length)}.`);
+});
+
+/* ---------- The wall: planned posts, above the jar ---------- */
+
+const COLORS = { X: '#FFE27A', Threads: '#FFB3C1', Instagram: '#FFC48A', TikTok: '#A9D8F5' };
+const room = $('room');
+const wallEl = $('wall');
+const home = $('home');
+const wallBtn = $('wallBtn');
+const wallGrid = $('wallGrid');
+const jarTab = $('jarTab');
+const seg = $('seg');
+let atWall = false;
+let wallInHistory = false;
+
+// Stable tilt and size per note, so the wall looks the same on every visit.
+function noteLook(id) {
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
+  const r = (n) => ((Math.abs(h >> n) % 1000) / 1000);
+  return { tilt: (r(0) * 5 - 2.5).toFixed(2), tape: (r(3) * 8 - 4).toFixed(1), size: (0.94 + r(6) * 0.08).toFixed(3) };
+}
+
+function wallNote(idea) {
+  const look = noteLook(idea.id);
+  const li = document.createElement('li');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'wall-note';
+  b.dataset.id = idea.id;
+  b.style.cssText = `--note:${COLORS[idea.platform] ?? COLORS.X};--tilt:${look.tilt}deg;--tape:${look.tape}deg;--size:${look.size}`;
+  const text = document.createElement('span');
+  text.className = 'wn-text';
+  text.textContent = idea.text;
+  const meta = document.createElement('span');
+  meta.className = 'wn-meta';
+  meta.textContent = `${idea.platform} · ${formatFor(idea.platform).name}`;
+  b.append(text, meta);
+  b.addEventListener('click', () => openBrief(idea, { from: b }));
+  li.append(b);
+  return li;
+}
+
+function renderWall({ stuck } = {}) {
+  const n = pinned.length;
+  $('wallCount').textContent = n ? `${n} ${plural.select(n) === 'one' ? 'post' : 'posts'} planned.` : 'nothing yet.';
+  $('wallEmpty').hidden = n > 0;
+  wallGrid.replaceChildren(...pinned.map(wallNote));
+  if (stuck) wallGrid.querySelector(`[data-id="${stuck}"]`)?.classList.add('stuck');
+  const badge = $('wallBadge');
+  badge.hidden = n === 0;
+  badge.textContent = n;
+  wallBtn.setAttribute('aria-label', n ? `Wall, ${n} planned` : 'Wall');
+  renderNav();
+}
+
+// The dark thumb sits under the current view's tab.
+function renderNav() {
+  jarTab.setAttribute('aria-current', String(!atWall));
+  wallBtn.setAttribute('aria-current', String(atWall));
+  const on = atWall ? wallBtn : jarTab;
+  seg.style.setProperty('--x', `${on.offsetLeft}px`);
+  seg.style.setProperty('--w', `${on.offsetWidth}px`);
+}
+
+// Moving between the jar and the wall pans the whole room like a camera.
+function setView(toWall, { instant = false } = {}) {
+  if (toWall === atWall) return;
+  // Focus left inside the wall would vanish once it goes inert.
+  const focusInWall = wallEl.contains(document.activeElement);
+  atWall = toWall;
+  if (toWall) scene.setMotion(0, 0);
+  room.classList.toggle('panning', !instant);
+  room.classList.toggle('at-wall', toWall);
+  if (reduced() && !instant) room.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  wallEl.inert = !toWall;
+  home.inert = toWall;
+  renderWall();
+  if (toWall) {
+    wallEl.scrollTop = 0;
+    $('wallTitle').focus({ preventScroll: true });
+  } else if (!instant && focusInWall) {
+    jarTab.focus({ preventScroll: true });
+  }
+}
+
+function openWall() {
+  if (atWall || scene.busy || scene.revealed) return;
+  history.pushState(null, '', '#wall');
+  wallInHistory = true;
+  setView(true);
+}
+function closeWall() {
+  if (!atWall) return;
+  if (wallInHistory) history.back(); // popstate does the move
+  else {
+    history.replaceState(null, '', location.pathname + location.search);
+    setView(false);
+  }
+}
+window.addEventListener('popstate', () => {
+  wallInHistory = false;
+  if (briefSheet.open) closeBrief();
+  setView(location.hash === '#wall');
+});
+
+wallBtn.addEventListener('click', openWall);
+jarTab.addEventListener('click', closeWall);
+renderNav();
+// Slide only after the first placement, and once the font has its width.
+document.fonts.ready.then(() => {
+  renderNav();
+  requestAnimationFrame(() => seg.classList.add('ready'));
+});
+$('toJar').addEventListener('click', closeWall);
+
+// A downward swipe above the jar looks up at the wall; an upward swipe at the
+// bottom of the wall looks back down.
+let swipe = null;
+const SWIPE = 70;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || document.querySelector('dialog[open]')) return;
+  if (!atWall && e.target.closest('#stage, button')) return;
+  swipe = { x: e.clientX, y: e.clientY, atBottom: wallEl.scrollTop + wallEl.clientHeight >= wallEl.scrollHeight - 2 };
+});
+document.addEventListener('pointerup', (e) => {
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x;
+  const dy = e.clientY - swipe.y;
+  const vertical = Math.abs(dy) > SWIPE && Math.abs(dy) > Math.abs(dx) * 1.5;
+  if (vertical && dy > 0 && !atWall) openWall();
+  else if (vertical && dy < 0 && atWall && swipe.atBottom) closeWall();
+  swipe = null;
+});
+document.addEventListener('pointercancel', () => (swipe = null));
+
+/* ---------- Backup and restore ---------- */
+
+const dataSheet = $('dataSheet');
+const dataStatus = $('dataStatus');
+const LAST_BACKUP = 'shook:lastBackup';
+
+function renderDataMeta() {
+  const at = Number(localStorage.getItem(LAST_BACKUP));
+  $('dataMeta').textContent = at
+    ? `Last backup: ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : 'No backup yet.';
+}
+
+$('dataBtn').addEventListener('click', async () => {
+  if (scene.busy || document.querySelector('dialog[open]')) return;
+  // A restore refills the jar, so a note out front goes back in first.
+  if (scene.revealed) await putBack();
+  dataStatus.textContent = '';
+  dataStatus.style.color = '';
+  renderDataMeta();
+  openDialog(dataSheet);
+});
+dataSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeDialog(dataSheet);
+});
+dataSheet.addEventListener('click', (e) => {
+  if (e.target === dataSheet) closeDialog(dataSheet);
+});
+
+function dataMessage(msg, error = false) {
+  dataStatus.textContent = msg;
+  dataStatus.style.color = error ? '#b3261e' : '';
+}
+
+$('backupBtn').addEventListener('click', async () => {
+  try {
+    const list = await exportIdeas();
+    if (!list.length) {
+      dataMessage('Nothing to back up yet. Ideas you add or work on are saved here.');
+      return;
+    }
+    const file = JSON.stringify({ app: 'shook', version: 1, exportedAt: new Date().toISOString(), ideas: list }, null, 2);
+    const url = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `shook-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    localStorage.setItem(LAST_BACKUP, String(Date.now()));
+    renderDataMeta();
+    dataMessage(`Saved ${list.length} ${plural.select(list.length) === 'one' ? 'idea' : 'ideas'} to a file.`);
+  } catch {
+    dataMessage("Couldn't save the backup. Try again.", true);
+  }
+});
+
+$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+
+// Only well-formed ideas come in; anything else in the file is ignored.
+function cleanIdea(i) {
+  if (!i || typeof i.id !== 'string' || typeof i.text !== 'string' || !COLORS[i.platform]) return null;
+  const b = i.brief ?? {};
+  const str = (v) => (typeof v === 'string' ? v : '');
+  return {
+    ...i,
+    text: i.text.slice(0, 140),
+    done: Boolean(i.done),
+    onWall: Boolean(i.onWall),
+    brief: { hook: str(b.hook), points: [0, 1, 2].map((k) => str(b.points?.[k])), cta: str(b.cta) },
+  };
+}
+
+$('restoreFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  let list;
+  try {
+    const data = JSON.parse(await file.text());
+    list = (Array.isArray(data) ? data : data.ideas ?? []).map(cleanIdea).filter(Boolean);
+  } catch {
+    dataMessage("That file isn't a Shook backup.", true);
+    return;
+  }
+  if (!list.length) {
+    dataMessage('No ideas found in that file.', true);
+    return;
+  }
+  try {
+    await importIdeas(list);
+    ideas = await openIdeas();
+    pinned = await wallIdeas();
+  } catch {
+    dataMessage("Couldn't restore. Try again.", true);
+    return;
+  }
+  scene.setIdeas(ideas, { settle: true });
+  renderCount();
+  renderWall();
+  dataMessage(`Restored ${list.length} ${plural.select(list.length) === 'one' ? 'idea' : 'ideas'}.`);
+});
+
+/* ---------- Brief ---------- */
+
+
+const briefSheet = $('briefSheet');
+const briefForm = $('briefForm');
+const fields = { hook: $('bHook'), points: [$('bP1'), $('bP2'), $('bP3')], cta: $('bCta') };
+const briefSaved = $('briefSaved');
+const stamp = $('briefStamp');
+const shuffleBtn = $('shuffleHooks');
+let briefIdea = null;
+let saveTimer = 0;
+let shownHooks = [];
+let lastPoint = null;
+
+// Handwritten fields grow with their text instead of cutting it off.
+const allFields = () => [fields.hook, ...fields.points, fields.cta];
+function fitField(el) {
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight}px`;
+}
+const fitFields = () => allFields().forEach(fitField);
+
+const readBrief = () => ({
+  hook: fields.hook.value.trim(),
+  points: fields.points.map((f) => f.value.trim()),
+  cta: fields.cta.value.trim(),
+});
+
+// Complete: every field written, and no blank ("___") left from a starter.
+const isComplete = (b) =>
+  [b.hook, ...b.points, b.cta].every((v) => v && !v.includes('___'));
+
+function renderStamp({ animate = true } = {}) {
+  const done = isComplete(readBrief());
+  const was = stamp.classList.contains('on');
+  stamp.classList.toggle('instant', !animate);
+  stamp.classList.toggle('on', done);
+  if (done && !was && animate) {
+    sound.seat();
+    briefSaved.textContent = 'All filled in. Ready to copy.';
+  }
+}
+
+async function saveDraft() {
+  clearTimeout(saveTimer);
+  if (!briefIdea) return;
+  try {
+    briefIdea = await updateIdea(briefIdea.id, { brief: readBrief() });
+    if (!stamp.classList.contains('on')) briefSaved.textContent = 'Draft saved';
+  } catch {
+    briefSaved.textContent = "Couldn't save the draft.";
+  }
+}
+
+function onBriefInput(target) {
+  if (target?.classList.contains('hand')) fitField(target);
+  briefSaved.textContent = '';
+  renderStamp();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveDraft, 400);
+}
+briefForm.addEventListener('input', (e) => onBriefInput(e.target));
+fields.points.forEach((el) => el.addEventListener('focus', () => (lastPoint = el)));
+
+/* Starters: tap one to write it in, with its blank selected. */
+
+const blankLabel = (text) => text.replaceAll('___', '…').replaceAll('….', '…');
+
+function chip(text, onPick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip-btn';
+  b.textContent = blankLabel(text);
+  b.addEventListener('click', () => onPick(text));
+  return b;
+}
+
+function insertStarter(el, text) {
+  const current = el.value.trimEnd();
+  const start = current ? current.length + 1 : 0;
+  el.value = current ? `${current} ${text}` : text;
+  el.focus();
+  const blank = el.value.indexOf('___', start);
+  if (blank >= 0) el.setSelectionRange(blank, blank + 3);
+  else el.setSelectionRange(el.value.length, el.value.length);
+  onBriefInput(el);
+}
+
+function pointTarget() {
+  if (lastPoint && !lastPoint.value.trim()) return lastPoint;
+  return fields.points.find((el) => !el.value.trim()) ?? lastPoint ?? fields.points[2];
+}
+
+function renderChips(container, items, onPick, { stagger = false } = {}) {
+  container.replaceChildren(...items.map((t) => chip(t, onPick)));
+  if (!stagger) return;
+  // Fresh starters land one after another, like cards dealt onto the note.
+  const kids = [...container.children];
+  kids.forEach((el, i) =>
+    el.animate(
+      reduced()
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [
+            { opacity: 0, transform: 'translateY(4px) rotate(-1.5deg)' },
+            { opacity: 1, transform: 'none' },
+          ],
+      { duration: 220, delay: i * 50, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' }
+    )
+  );
+}
+
+function shuffleHooks({ stagger = true } = {}) {
+  if (!briefIdea) return;
+  shownHooks = pickHooks(briefIdea.platform, shownHooks);
+  renderChips($('chipsHook'), shownHooks, (t) => insertStarter(fields.hook, t), { stagger });
+  if (stagger) {
+    sound.fold();
+    shuffleBtn.classList.remove('rolled');
+    void shuffleBtn.offsetWidth; // restart the roll
+    shuffleBtn.classList.add('rolled');
+  }
+}
+shuffleBtn.addEventListener('click', () => shuffleHooks());
+
+function fillBrief(idea) {
+  const f = formatFor(idea.platform);
+  const brief = { ...emptyBrief(), ...idea.brief };
+  $('briefFormat').textContent = `${idea.platform} · ${f.name}`;
+  $('briefIdea').textContent = idea.text;
+  $('qHook').textContent = f.questions.hook;
+  $('qPoints').textContent = f.questions.points;
+  $('qCta').textContent = f.questions.cta;
+  $('shuffleTip').textContent = motionOn && isTouch ? 'Or shake your phone for new starters.' : '';
+  fields.hook.value = brief.hook;
+  fields.hook.placeholder = f.placeholders.hook;
+  fields.points.forEach((el, i) => {
+    el.value = brief.points[i] ?? '';
+    el.placeholder = f.placeholders.points[i];
+  });
+  fields.cta.value = brief.cta;
+  fields.cta.placeholder = f.placeholders.cta;
+  shownHooks = [];
+  lastPoint = null;
+  shuffleHooks({ stagger: false });
+  renderChips($('chipsPoints'), f.points, (t) => insertStarter(pointTarget(), t));
+  renderChips($('chipsCta'), f.ctas, (t) => insertStarter(fields.cta, t));
+  briefSaved.textContent = '';
+  renderStamp({ animate: false });
+  briefForm.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
+}
+
+// Where the open brief came from: the note in front of the jar, or a note on the wall.
+let briefSource = 'jar';
+let wallNoteEl = null;
+
+function setBriefMode(source) {
+  briefSource = source;
+  const onWall = source === 'wall';
+  $('toWall').hidden = onWall;
+  $('posted').hidden = !onWall;
+  $('briefCopy').classList.toggle('primary', onWall);
+}
+
+function turnFrom(r) {
+  // The card turns in from where the note sat.
+  briefSheet.style.setProperty('--from-x', `${Math.round(r.x - innerWidth / 2)}px`);
+  briefSheet.style.setProperty('--from-y', `${Math.round(r.y - innerHeight / 2)}px`);
+}
+
+async function openBrief(wallIdea, { from } = {}) {
+  if (briefSheet.open) return;
+  if (wallIdea) {
+    // From the wall: the pinned note turns into the card.
+    briefIdea = (await getIdea(wallIdea.id)) ?? wallIdea;
+    setBriefMode('wall');
+    fillBrief(briefIdea);
+    const r = from.getBoundingClientRect();
+    turnFrom({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    wallNoteEl = from;
+    from.classList.add('away');
+    await openDialog(briefSheet);
+    fitFields();
+    return;
+  }
+  const slip = scene.revealed;
+  if (!slip || scene.busy) return;
+  briefIdea = (await getIdea(slip.id)) ?? { id: slip.id, text: slip.text, platform: slip.platform };
+  setBriefMode('jar');
+  fillBrief(briefIdea);
+  const r = scene.slipRect();
+  if (r) turnFrom(r);
+  showClose(false);
+  if (!(await scene.flipAway())) return;
+  await openDialog(briefSheet);
+  fitFields();
+}
+
+// gone: the card lifts away (copied, pinned or posted) instead of turning back.
+async function closeBrief({ gone = false } = {}) {
+  await saveDraft();
+  const source = briefSource;
+  if (gone) {
+    sound.fold();
+    briefSheet.classList.add('sent');
+    await pause(380);
+    briefSheet.classList.remove('open', 'sent');
+    briefSheet.close();
+    briefIdea = null;
+    wallNoteEl = null;
+    return;
+  }
+  await closeDialog(briefSheet, 170);
+  briefIdea = null;
+  if (source === 'wall') {
+    wallNoteEl?.classList.remove('away');
+    wallNoteEl?.focus({ preventScroll: true });
+    wallNoteEl = null;
+    return;
+  }
+  await scene.flipBack();
+  showClose(true);
+  $('makeBrief').focus();
+}
+
+$('briefBack').addEventListener('click', () => closeBrief());
+briefSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeBrief();
+});
+briefSheet.addEventListener('click', (e) => {
+  if (e.target === briefSheet) closeBrief();
+});
+
+function briefMarkdown(idea, b) {
+  const f = formatFor(idea.platform);
+  const out = [`# ${idea.text}`, '', `*${idea.platform} · ${f.name}*`, ''];
+  out.push('## Hook', b.hook || '_To write_', '');
+  out.push('## Key points');
+  b.points.forEach((p, i) => out.push(`${i + 1}. ${p || '_To write_'}`));
+  out.push('', '## CTA', b.cta || '_To write_', '');
+  return out.join('\n');
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older browsers, or no clipboard permission: the selection fallback.
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    briefSheet.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+// Briefs finished since Monday, for a quiet sense of progress.
+async function briefsThisWeek() {
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  return (await allIdeas()).filter((i) => i.done && i.doneAt >= monday.getTime()).length;
+}
+
+const weekLine = async () => {
+  const week = await briefsThisWeek().catch(() => 0);
+  return week ? ` ${week} ${plural.select(week) === 'one' ? 'brief' : 'briefs'} this week.` : '';
+};
+
+briefForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!briefIdea) return;
+  const brief = readBrief();
+  if (!(await copyText(briefMarkdown(briefIdea, brief)))) {
+    briefSaved.textContent = "Couldn't copy. Your draft is saved.";
+    return;
+  }
+  if (briefSource === 'wall') {
+    // A planned post stays pinned until it's live.
+    await saveDraft();
+    briefSaved.textContent = "Copied. Mark it posted when it's live.";
+    return;
+  }
+  const id = briefIdea.id;
+  clearTimeout(saveTimer);
+  try {
+    await updateIdea(id, { brief, done: true, doneAt: Date.now() });
+  } catch {
+    /* Copied anyway; it stays in the jar. */
+  }
+  await closeBrief({ gone: true });
+  scene.discardRevealed();
+  ideas = ideas.filter((i) => i.id !== id);
+  renderCount();
+  showHome();
+  $('shake').focus();
+  const weekText = await weekLine();
+  hint.textContent = `Brief copied.${weekText}`;
+  say(`Brief copied as Markdown. Idea marked done.${weekText}`);
+});
+
+// Pin the brief to the wall as a planned post, then look up at it.
+$('toWall').addEventListener('click', async () => {
+  if (!briefIdea || briefSource !== 'jar') return;
+  const id = briefIdea.id;
+  clearTimeout(saveTimer);
+  let idea;
+  try {
+    idea = await updateIdea(id, { brief: readBrief(), onWall: true, wallAt: Date.now() });
+  } catch {
+    briefSaved.textContent = "Couldn't pin it. Your draft is saved.";
+    return;
+  }
+  await closeBrief({ gone: true });
+  scene.discardRevealed();
+  ideas = ideas.filter((i) => i.id !== id);
+  pinned = [idea, ...pinned.filter((i) => i.id !== id)];
+  renderCount();
+  showHome();
+  openWall();
+  renderWall({ stuck: id });
+  setTimeout(() => sound.seat(), reduced() ? 0 : 760);
+  say('Pinned to the wall as a planned post.');
+});
+
+// Posted: the note comes off the wall and counts as done.
+$('posted').addEventListener('click', async () => {
+  if (!briefIdea || briefSource !== 'wall') return;
+  const id = briefIdea.id;
+  clearTimeout(saveTimer);
+  try {
+    await updateIdea(id, { brief: readBrief(), done: true, doneAt: Date.now() });
+  } catch {
+    briefSaved.textContent = "Couldn't save. Try again.";
+    return;
+  }
+  await closeBrief({ gone: true });
+  pinned = pinned.filter((i) => i.id !== id);
+  renderWall();
+  $('wallTitle').focus({ preventScroll: true });
+  const weekText = await weekLine();
+  say(`Marked as posted. Taken off the wall.${weekText}`);
+  const empty = $('wallEmpty');
+  if (!pinned.length) empty.textContent = `Posted.${weekText} Finish another brief to plan the next one.`;
+});
+
+// Audio can only start after a gesture.
+window.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+window.addEventListener('keydown', () => sound.unlock(), { capture: true });
+
+const renderMute = () => {
+  // The name stays fixed; aria-pressed carries the state.
+  muteBtn.setAttribute('aria-pressed', String(sound.muted));
+};
+renderMute();
+muteBtn.addEventListener('click', () => {
+  sound.setMuted(!sound.muted);
+  renderMute();
+});
+
+// Phone shaking
+let lastShuffle = 0;
+let motionOn = false;
+const startMotion = () => {
+  motionOn = true;
+  return listenToMotion((x, y) => {
+    if (!atWall) scene.setMotion(x, y);
+    // With the brief open, a firm shake deals new hook starters.
+    if (briefSheet.open && Math.hypot(x, y) > 12 && performance.now() - lastShuffle > 900) {
+      lastShuffle = performance.now();
+      shuffleHooks();
+    }
+  });
+};
+hint.textContent = homeHint;
+// iOS asks for motion access, and only from a tap. Instead of a separate
+// button, the first tap on Shake or the jar asks; the tap still shakes.
+// Declined is fine: Shake and dragging keep working.
+if (!needsMotionPermission()) {
+  startMotion();
+} else if (isTouch) {
+  let asked = false;
+  const ask = () => {
+    if (asked) return;
+    asked = true;
+    // Called straight from the tap, before any await, so iOS shows the prompt.
+    requestMotionPermission().then((ok) => {
+      if (ok) startMotion();
+    });
+  };
+  $('shake').addEventListener('click', ask);
+  canvas.addEventListener('pointerup', ask);
+}
+
+new ResizeObserver(() => {
+  scene.resize();
+  if (!noteTools.hidden) placeClose();
+}).observe(canvas);
+
+// Offline and installable: the service worker only runs in the built app.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

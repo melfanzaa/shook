@@ -1,0 +1,7 @@
+# The Shook app itself: static files served by Cloudflare (Pages, now on Workers).
+# Deploy with `npm run deploy`. The AI brief Worker lives in worker/.
+name = "shook"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./dist"

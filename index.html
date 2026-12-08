@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F7F6F3" />
+    <title>Shook</title>
+    <meta name="description" content="A jar for content ideas. Shake one out, brief it, pin it." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Shook" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Shantell+Sans:wght@300&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <!-- Floating nav: which part of the room you're looking at, and sound. -->
+    <nav class="nav" aria-label="Views">
+      <div class="seg" id="seg">
+        <span class="seg-thumb" id="segThumb" aria-hidden="true"></span>
+        <button class="seg-btn" id="jarTab" type="button" aria-current="true">Jar</button>
+        <button class="seg-btn" id="wallBtn" type="button">
+          Wall<span class="badge" id="wallBadge" hidden></span>
+        </button>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <button class="nav-icon" id="dataBtn" type="button" aria-label="Backup and restore">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 13.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18v-4.5" />
+          <path d="M12 4v10M8 10.5l4 4 4-4" />
+        </svg>
+      </button>
+      <button class="nav-icon" id="mute" type="button" aria-pressed="false" aria-label="Mute sound">
+        <svg class="on" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9.5h3.2L11 5.5v13l-4.8-4H3z" />
+          <path d="M15 8.8a4.5 4.5 0 0 1 0 6.4M18.2 5.8a8.6 8.6 0 0 1 0 12.4" />
+        </svg>
+        <svg class="off" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9.5h3.2L11 5.5v13l-4.8-4H3z" />
+          <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" />
+        </svg>
+      </button>
+    </nav>
+
+    <!-- One room: the wall above, the jar on its shelf below. Moving between
+         them pans the room like a camera. -->
+    <div class="room" id="room">
+      <section class="wall" id="wall" aria-labelledby="wallTitle" inert>
+        <h2 class="headline wall-title" id="wallTitle" tabindex="-1">
+          <span class="muted">On the wall,</span><br /><span id="wallCount">nothing yet.</span>
+        </h2>
+        <p class="wall-empty" id="wallEmpty">Finish a brief, then put it on the wall. It stays here until you post it.</p>
+        <ul class="wall-grid" id="wallGrid" aria-label="Planned posts"></ul>
+        <div class="wall-actions">
+          <button class="pill" id="toJar" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" /></svg>
+            Back to the jar
+          </button>
+        </div>
+      </section>
+
+    <main class="app" id="home">
+
+      <h1 class="headline"><span class="muted">Shake out</span><br />your next post.</h1>
+
+      <section class="stage" id="stage">
+        <canvas
+          id="jar"
+          role="img"
+          aria-label="A glass jar of sticky notes, one per idea. Drag it to shake."
+        ></canvas>
+        <div class="note-tools" id="noteTools" hidden>
+          <button class="note-tool" id="noteEdit" type="button" aria-label="Edit idea">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l4 4M4.5 19.5l1-4.5L15.8 4.7a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L9 18.5z" /></svg>
+          </button>
+          <button class="note-tool" id="noteClose" type="button" aria-label="Put it back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+          </button>
+        </div>
+      </section>
+
+      <p class="count" id="count">14 ideas in the jar</p>
+
+      <div class="actions" id="homeActions">
+        <button class="pill primary" id="add" type="button">Add idea</button>
+        <button class="pill" id="shake" type="button">Shake</button>
+      </div>
+      <div class="actions" id="revealActions" hidden>
+        <button class="pill primary" id="makeBrief" type="button">Make a brief</button>
+        <button class="pill" id="putBack" type="button">Put it back</button>
+      </div>
+      <p class="hint" id="hint">Drag the jar, or shake your phone.</p>
+      <!-- Rendered empty so later updates are announced. -->
+      <p class="sr-only" id="announce" role="status"></p>
+    </main>
+    </div>
+
+    <dialog class="sheet" id="addSheet" aria-labelledby="addTitle">
+      <form id="addForm" novalidate>
+        <span class="grabber" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="addTitle">New idea</h2>
+        <label class="field-label" for="ideaText">Your idea, in one sentence</label>
+        <textarea
+          id="ideaText"
+          name="text"
+          rows="2"
+          maxlength="140"
+          enterkeyhint="done"
+          autocomplete="off"
+          placeholder="e.g. The tools I stopped paying for this year"
+          aria-describedby="ideaError ideaCount"
+        ></textarea>
+        <div class="field-meta">
+          <p class="field-error" id="ideaError"></p>
+          <p class="field-count" id="ideaCount">0/140</p>
+        </div>
+        <fieldset class="platforms">
+          <legend class="field-label">Platform</legend>
+          <label class="chip" style="--note: #ffe27a">
+            <input type="radio" name="platform" value="X" checked /><span>X</span>
+          </label>
+          <label class="chip" style="--note: #ffb3c1">
+            <input type="radio" name="platform" value="Threads" /><span>Threads</span>
+          </label>
+          <label class="chip" style="--note: #ffc48a">
+            <input type="radio" name="platform" value="Instagram" /><span>Instagram</span>
+          </label>
+          <label class="chip" style="--note: #a9d8f5">
+            <input type="radio" name="platform" value="TikTok" /><span>TikTok</span>
+          </label>
+        </fieldset>
+        <div class="sheet-actions">
+          <button class="pill" type="button" id="addCancel">Cancel</button>
+          <button class="pill primary" type="submit" id="addSubmit">Drop it in</button>
+        </div>
+        <button class="danger-link" type="button" id="deleteIdea" hidden>Delete this idea</button>
+      </form>
+    </dialog>
+
+    <dialog class="sheet" id="dataSheet" aria-labelledby="dataTitle" aria-describedby="dataText">
+      <div class="data-body">
+        <span class="grabber" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="dataTitle">Backup</h2>
+        <p class="data-text" id="dataText">
+          Your ideas live only in this browser. Save a backup file to keep them safe, or to move them to another
+          phone or computer.
+        </p>
+        <p class="data-meta" id="dataMeta"></p>
+        <div class="sheet-actions">
+          <button class="pill" type="button" id="restoreBtn">Restore</button>
+          <button class="pill primary" type="button" id="backupBtn">Save backup</button>
+        </div>
+        <p class="data-status" id="dataStatus" role="status"></p>
+        <input type="file" id="restoreFile" accept="application/json,.json" hidden />
+      </div>
+    </dialog>
+
+    <dialog class="brief" id="briefSheet" aria-labelledby="briefIdea">
+      <form class="brief-card" id="briefForm">
+        <span class="stamp" id="briefStamp" aria-hidden="true">Ready</span>
+        <p class="brief-format" id="briefFormat"></p>
+        <h2 class="brief-idea" id="briefIdea" tabindex="-1" autofocus></h2>
+
+        <div class="brief-field">
+          <div class="brief-head">
+            <label class="brief-label" for="bHook">Hook</label>
+            <button class="note-btn" type="button" id="shuffleHooks" aria-describedby="shuffleTip">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="3.5" />
+                <circle cx="9" cy="9" r="1.1" />
+                <circle cx="15" cy="15" r="1.1" />
+                <circle cx="15" cy="9" r="1.1" />
+                <circle cx="9" cy="15" r="1.1" />
+              </svg>
+              <span>Shuffle</span>
+            </button>
+          </div>
+          <p class="brief-q" id="qHook"></p>
+          <textarea class="hand" id="bHook" name="hook" rows="1" maxlength="280" aria-describedby="qHook"></textarea>
+          <div class="chips" id="chipsHook" role="group" aria-label="Hook starters"></div>
+          <p class="brief-tip" id="shuffleTip"></p>
+        </div>
+
+        <fieldset class="brief-field brief-points">
+          <legend class="brief-label">3 key points</legend>
+          <p class="brief-q" id="qPoints"></p>
+          <ol>
+            <li><textarea class="hand" id="bP1" name="p1" rows="1" maxlength="200" aria-label="Key point 1" aria-describedby="qPoints"></textarea></li>
+            <li><textarea class="hand" id="bP2" name="p2" rows="1" maxlength="200" aria-label="Key point 2" aria-describedby="qPoints"></textarea></li>
+            <li><textarea class="hand" id="bP3" name="p3" rows="1" maxlength="200" aria-label="Key point 3" aria-describedby="qPoints"></textarea></li>
+          </ol>
+          <div class="chips" id="chipsPoints" role="group" aria-label="Point starters"></div>
+        </fieldset>
+
+        <div class="brief-field">
+          <label class="brief-label" for="bCta">CTA</label>
+          <p class="brief-q" id="qCta"></p>
+          <textarea class="hand" id="bCta" name="cta" rows="1" maxlength="200" aria-describedby="qCta"></textarea>
+          <div class="chips" id="chipsCta" role="group" aria-label="CTA starters"></div>
+        </div>
+
+        <p class="brief-saved" id="briefSaved" aria-live="polite"></p>
+        <div class="brief-actions">
+          <button class="pill primary" type="button" id="toWall">Put on the wall</button>
+          <button class="pill" type="button" id="briefBack">Back</button>
+          <button class="pill" type="submit" id="briefCopy">Copy brief</button>
+          <button class="pill" type="button" id="posted" hidden>Posted</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

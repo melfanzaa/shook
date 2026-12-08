@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#F7F6F3"/>
+  <!-- jar body -->
+  <path d="M196 150 h120 v22 c34 10 54 34 54 64 v124 c0 30 -22 50 -52 50 H196 c-30 0 -52 -20 -52 -50 V236 c0 -30 20 -54 52 -64z" fill="#FFFFFF" stroke="#1F2421" stroke-opacity="0.16" stroke-width="6"/>
+  <!-- notes inside -->
+  <g transform="translate(256 352)">
+    <rect x="-86" y="-26" width="74" height="34" rx="3" fill="#FFE27A" transform="rotate(-14)"/>
+    <rect x="-8" y="-20" width="74" height="34" rx="3" fill="#FFB3C1" transform="rotate(10)"/>
+    <rect x="-46" y="-62" width="74" height="34" rx="3" fill="#A9D8F5" transform="rotate(4)"/>
+    <rect x="22" y="-74" width="66" height="32" rx="3" fill="#FFC48A" transform="rotate(-20)"/>
+  </g>
+  <!-- cork -->
+  <rect x="188" y="104" width="136" height="50" rx="10" fill="#C9A273"/>
+  <rect x="180" y="146" width="152" height="14" rx="7" fill="#1F2421" fill-opacity="0.12"/>
+</svg>
