@@ -2086,6 +2086,7 @@ body:has(.room.at-wall) .toast {
 
 /* ---------- Themes ---------- */
 .themes {
+  min-width: 0; /* a fieldset is min-content wide by default */
   margin: 0 0 22px;
   padding: 0;
   border: 0;
@@ -2152,6 +2153,102 @@ body:has(.room.at-wall) .toast {
 .theme-new .pill {
   min-height: 2.75rem;
   padding: 0 18px;
+}
+.theme-edit {
+  min-height: 2.5rem;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.theme-edit[hidden] {
+  display: none;
+}
+.theme-edit:focus-visible,
+.theme-del:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.themes.managing .theme-list {
+  flex-direction: column;
+  flex-wrap: nowrap; /* a wrapping column sizes rows to their content, past the sheet */
+  align-items: stretch;
+  gap: 8px;
+}
+.themes.managing .theme-edit {
+  align-self: flex-start;
+}
+.theme-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 14px;
+  border: 1px solid rgba(31, 36, 33, 0.16);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.theme-row input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.theme-del {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.theme-del svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.theme-del.armed {
+  padding: 0 14px;
+  background: rgba(179, 38, 30, 0.08);
+  color: #b3261e;
+}
+@media (hover: hover) {
+  .theme-del:hover,
+  .theme-edit:hover {
+    color: var(--ink);
+  }
+  .theme-del.armed:hover {
+    color: #b3261e;
+  }
+}
+.theme-empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
 }
 #themeError:empty {
   display: none;

@@ -90,6 +90,30 @@ export async function putIdea(idea) {
   return idea;
 }
 
+// Renames a theme on every idea that has it, in one transaction.
+// A null name takes the theme off them. Returns how many changed.
+export async function renamePillar(from, to) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction(STORE, 'readwrite');
+    let n = 0;
+    tx.objectStore(STORE).openCursor().onsuccess = (e) => {
+      const c = e.target.result;
+      if (!c) return;
+      if (c.value.pillar === from) {
+        const next = { ...c.value };
+        if (to) next.pillar = to;
+        else delete next.pillar;
+        c.update(next);
+        n++;
+      }
+      c.continue();
+    };
+    tx.oncomplete = () => resolve(n);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function deleteIdea(id) {
   await run('readwrite', (s) => s.delete(id));
 }

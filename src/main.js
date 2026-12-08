@@ -4,7 +4,7 @@ import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
 import { formatFor, pickHooks } from './prompts.js';
-import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief, isDusty, ageDays } from './store.js';
+import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, renamePillar, emptyBrief, isDusty, ageDays } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('jar');
@@ -462,7 +462,14 @@ function pillarList() {
   return out;
 }
 
+let managingThemes = false;
+let manageSelected = ''; // the theme picked before Edit themes, kept while editing
+const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>';
+const chosenTheme = () => $('themeList').querySelector('input:checked')?.value ?? '';
+
 function renderThemes(selected = '') {
+  managingThemes = false;
+  $('themes').classList.remove('managing');
   const list = $('themeList');
   const opt = (value, label) => {
     const l = document.createElement('label');
@@ -490,7 +497,139 @@ function renderThemes(selected = '') {
     $('themeInput').value = '';
     $('themeInput').focus();
   });
-  list.replaceChildren(opt('', 'None'), ...pillarList().map((p) => opt(p, p)), more);
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'theme-edit';
+  edit.textContent = 'Edit themes';
+  edit.hidden = pillarList().length === 0;
+  edit.addEventListener('click', () => manageThemes(chosenTheme()));
+  list.replaceChildren(opt('', 'None'), ...pillarList().map((p) => opt(p, p)), more, edit);
+}
+
+/* Edit themes: rename one (every idea with it follows) or remove it (ideas
+   keep their text, just lose the theme; two taps). Done goes back to picking. */
+const themeUses = (name) => [...ideas, ...pinned, ...done].filter((i) => i.pillar === name).length;
+function manageThemes(selected, focusName) {
+  managingThemes = true;
+  manageSelected = selected;
+  $('themes').classList.add('managing');
+  $('themeNew').hidden = true;
+  $('themeError').textContent = '';
+  const list = $('themeList');
+  const rows = pillarList().map((name) => {
+    const row = document.createElement('div');
+    row.className = 'theme-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = name;
+    input.maxLength = 24;
+    input.autocomplete = 'off';
+    input.enterKeyHint = 'done';
+    input.setAttribute('aria-label', `Rename ${name}`);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        input.blur();
+      }
+    });
+    input.addEventListener('change', () => commitRename(name, input, selected));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'theme-del';
+    del.setAttribute('aria-label', `Remove ${name}`);
+    del.innerHTML = X_ICON;
+    let armed = 0;
+    const disarm = () => {
+      clearTimeout(armed);
+      armed = 0;
+      del.classList.remove('armed');
+      del.setAttribute('aria-label', `Remove ${name}`);
+      del.innerHTML = X_ICON;
+    };
+    del.addEventListener('click', async () => {
+      if (!armed) {
+        const n = themeUses(name);
+        del.classList.add('armed');
+        del.textContent = n ? `Remove from ${n}?` : 'Remove?';
+        del.setAttribute('aria-label', n ? `Tap again to remove ${name} from ${n} ${plural.select(n) === 'one' ? 'idea' : 'ideas'}` : `Tap again to remove ${name}`);
+        armed = setTimeout(disarm, 4000);
+        return;
+      }
+      disarm();
+      await applyRename(name, null, selected === name ? '' : selected);
+    });
+    del.addEventListener('blur', () => armed && setTimeout(() => document.activeElement !== del && disarm(), 0));
+    row.append(input, del);
+    return row;
+  });
+  const doneBtn = document.createElement('button');
+  doneBtn.type = 'button';
+  doneBtn.className = 'theme-edit';
+  doneBtn.textContent = 'Done';
+  doneBtn.addEventListener('click', () => {
+    renderThemes(selected);
+    list.querySelector('.theme-edit')?.focus();
+  });
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'theme-empty';
+    empty.textContent = 'No themes yet. Add one with + New theme.';
+    rows.push(empty);
+  }
+  list.replaceChildren(...rows, doneBtn);
+  const target = focusName ? [...list.querySelectorAll('.theme-row input')].find((i) => i.value === focusName) : null;
+  (target ?? list.querySelector('.theme-row input') ?? doneBtn).focus();
+}
+
+async function commitRename(from, input, selected) {
+  const err = $('themeError');
+  const to = input.value.replace(/\s+/g, ' ').trim();
+  if (to === from) return (err.textContent = '');
+  if (!to) {
+    input.value = from;
+    err.textContent = 'A theme needs a name. Type one, or use × to remove it.';
+    return;
+  }
+  const clash = pillarList().find((p) => p !== from && samePillar(p, to));
+  if (clash) {
+    input.value = from;
+    err.textContent = `There's already a theme called ${clash}. Choose another name.`;
+    return;
+  }
+  err.textContent = '';
+  await applyRename(from, to, selected === from ? to : selected);
+}
+
+// One rename or removal, everywhere: the saved list, every record, what's on
+// screen and the jar's filter.
+async function applyRename(from, to, selected) {
+  try {
+    await renamePillar(from, to);
+  } catch {
+    $('themeError').textContent = "Couldn't change the theme. Try again.";
+    return;
+  }
+  const list = savedPillars();
+  const at = list.indexOf(from);
+  if (at >= 0) to ? list.splice(at, 1, to) : list.splice(at, 1);
+  localStorage.setItem(PILLARS, JSON.stringify(list));
+  const fix = (i) => {
+    if (i.pillar !== from) return i;
+    const next = { ...i };
+    if (to) next.pillar = to;
+    else delete next.pillar;
+    return next;
+  };
+  ideas = ideas.map(fix);
+  pinned = pinned.map(fix);
+  done = done.map(fix);
+  if (editing) editing = fix(editing);
+  scene.renamePillar(from, to);
+  if (focus === `#${from}`) setFocus(to ? `#${to}` : '');
+  else renderCount();
+  renderWall();
+  manageThemes(selected, to);
+  say(to ? `Renamed to ${to}.` : `${from} removed.`);
 }
 
 function addTheme() {
@@ -602,7 +741,7 @@ addForm.addEventListener('submit', async (e) => {
     return;
   }
   const platform = new FormData(addForm).get('platform');
-  const pillar = new FormData(addForm).get('pillar') || null;
+  const pillar = (managingThemes ? manageSelected : new FormData(addForm).get('pillar')) || null;
   if (editing) {
     let idea;
     try {

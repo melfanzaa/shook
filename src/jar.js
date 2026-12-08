@@ -628,6 +628,12 @@ export class JarScene {
   }
 
   // The idea was edited: rewrite the presented note in place.
+  // A theme was renamed (or removed, to = null): notes keep up, filter too.
+  renamePillar(from, to) {
+    for (const b of this.papers) if (b.paper.pillar === from) b.paper.pillar = to;
+    if (this.revealed?.pillar === from) this.revealed.pillar = to;
+  }
+
   updateRevealed({ text, platform, pillar = null }) {
     const sl = this.revealed;
     if (!sl) return;
