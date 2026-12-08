@@ -1,5 +1,6 @@
-# The Shook app itself: static files served by Cloudflare (Pages, now on Workers).
-# Deploy with `npm run deploy`. The AI brief Worker lives in worker/.
+# The Shook app: static files served by Cloudflare Workers (no server code).
+# Every push to main on GitHub builds and deploys it (Workers Builds).
+# `npm run deploy` still works for a manual deploy.
 name = "shook"
 compatibility_date = "2026-11-01"
 
