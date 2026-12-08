@@ -34,9 +34,12 @@ const scene = new JarScene(canvas, {
 document.fonts.load('300 16px "Shantell Sans"').then(() => scene.refreshSprites());
 /* Where the notes live: the glass jar or another container, remembered. */
 const VESSEL = 'shook:vessel';
-const vesselName = (id) => (CONTAINERS.find((v) => v.id === id) ?? CONTAINERS[0]).name;
+const vesselOf = (id) => CONTAINERS.find((v) => v.id === id) ?? CONTAINERS[0];
+const vesselName = (id) => vesselOf(id).name;
 function useVessel(id) {
   scene.setVessel(id);
+  // The first tab is named after the container: Jar, Bowl, Cup, Mug, Box, Crate.
+  document.getElementById('jarTab').textContent = vesselOf(id).tab;
   canvas.setAttribute('aria-label', `A ${vesselName(id).toLowerCase()} of sticky notes, one per idea. Drag it to shake.`);
 }
 useVessel(localStorage.getItem(VESSEL) ?? 'jar');
@@ -1306,6 +1309,7 @@ $('vesselList').addEventListener('change', (e) => {
   const id = e.target.value;
   localStorage.setItem(VESSEL, id);
   useVessel(id);
+  renderNav(); // the tab's new name has a new width
   sound.seat();
   say(`Your notes are in the ${vesselName(id).toLowerCase()} now.`);
 });

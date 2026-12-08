@@ -166,6 +166,7 @@ const BOWL = { R: 134, cy: 26, top: -80, glass: 5, base: 10 };
 const fishbowl = {
   id: 'fishbowl',
   name: 'Fishbowl',
+  tab: 'Bowl',
   hw: BOWL.R,
   footW: 44,
   lipTop: BOWL.top - 6,
@@ -212,6 +213,7 @@ const CUP = { hw: 92, top: -150, glass: 6, base: 18, r: 12 };
 const cup = {
   id: 'cup',
   name: 'Pencil cup',
+  tab: 'Cup',
   hw: CUP.hw,
   footW: CUP.hw - 14,
   lipTop: CUP.top - 6,
@@ -242,6 +244,7 @@ const MUG = { hw: 104, top: -116, glass: 6, base: 14, r: 24 };
 const mug = {
   id: 'mug',
   name: 'Glass mug',
+  tab: 'Mug',
   hw: MUG.hw,
   footW: MUG.hw - 22,
   lipTop: MUG.top - 6,
@@ -302,6 +305,7 @@ const KRAFT = '#c9a274';
 const box = {
   id: 'box',
   name: 'Cardboard box',
+  tab: 'Box',
   soft: true,
   hw: BOX.hw,
   lipTop: BOX.back,
@@ -423,6 +427,7 @@ function plank(ctx, x, y, w, h, light) {
 const crate = {
   id: 'crate',
   name: 'Wooden crate',
+  tab: 'Crate',
   soft: true,
   hw: CRATE.hw,
   lipTop: CRATE.back,

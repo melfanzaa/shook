@@ -147,6 +147,7 @@ const INNER = outline({
 const JAR = {
   id: 'jar',
   name: 'Glass jar',
+  tab: 'Jar',
   hw: S.hw,
   lipTop: S.lipTop,
   entryY: S.neckY + 16,
