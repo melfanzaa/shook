@@ -1863,49 +1863,6 @@ dialog::backdrop {
     color: var(--ink);
   }
 }
-.theme-pick {
-  min-width: 0;
-  margin: 4px 0 18px;
-  padding: 0;
-  border: 0;
-}
-.theme-seg {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgb(var(--ink-rgb) / 0.06);
-}
-.theme-seg label {
-  position: relative;
-}
-.theme-seg input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.theme-seg span {
-  display: grid;
-  place-items: center;
-  min-height: 2.5rem;
-  border-radius: 999px;
-  color: var(--ink-2);
-  font-size: 0.875rem;
-  font-weight: 500;
-  pointer-events: none;
-}
-.theme-seg input:checked + span {
-  background: var(--surface);
-  box-shadow: var(--shadow-border);
-  color: var(--ink);
-}
-.theme-seg input:focus-visible + span {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
 .vessel-list {
   min-width: 0;
   display: grid;

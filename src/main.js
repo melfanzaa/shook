@@ -1327,7 +1327,6 @@ const drawPreviews = () => {
 $('vesselBtn').addEventListener('click', async () => {
   if (scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
   renderVessels();
-  for (const r of $('themePick').querySelectorAll('input')) r.checked = r.value === themeChoice();
   await openDialog(vesselSheet);
   drawPreviews(); // once they have a size on screen
   $('vesselList').querySelector('input:checked')?.focus();
@@ -1339,13 +1338,6 @@ $('vesselList').addEventListener('change', (e) => {
   renderNav(); // the tab's new name has a new width
   sound.seat();
   say(`Your notes are in the ${vesselName(id).toLowerCase()} now.`);
-});
-$('themePick').addEventListener('change', (e) => {
-  localStorage.setItem(THEME, e.target.value);
-  applyTheme();
-  drawPreviews();
-  const label = { auto: 'Light or dark follows your device.', light: 'Light room.', dark: 'Dark room.' };
-  say(label[e.target.value]);
 });
 $('vesselDone').addEventListener('click', () => closeDialog(vesselSheet).then(() => $('vesselBtn').focus()));
 vesselSheet.addEventListener('cancel', (e) => {
