@@ -117,6 +117,9 @@
           role="img"
           aria-label="A glass jar of sticky notes, one per idea. Drag it to shake."
         ></canvas>
+        <button class="vessel-btn mix-btn" id="mixBtn" type="button" aria-haspopup="dialog" aria-label="Mix two ideas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5l8-2.2 2.2 8-8 2.2z" /><path d="M11 17.4l1.6 2.6 7-4.2-4.2-7-1.4.8" /></svg>
+        </button>
         <button class="vessel-btn" id="vesselBtn" type="button" aria-haspopup="dialog" aria-label="Change container">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10M8 4v3.5c-1.8 1-3 2.9-3 5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5c0-2.1-1.2-4-3-5V4" /><path d="M9.5 13.5l2 2 3.5-4" /></svg>
         </button>
@@ -175,19 +178,36 @@
         <span class="grabber" aria-hidden="true"></span>
         <h2 class="sheet-title" id="addTitle">New idea</h2>
         <label class="field-label" for="ideaText">Your idea, in one sentence</label>
-        <textarea
-          id="ideaText"
-          name="text"
-          rows="2"
-          maxlength="140"
-          enterkeyhint="done"
-          autocomplete="off"
-          placeholder="e.g. The tools I stopped paying for this year"
-          aria-describedby="ideaError ideaCount"
-        ></textarea>
+        <div class="idea-field">
+          <textarea
+            id="ideaText"
+            name="text"
+            rows="2"
+            maxlength="140"
+            enterkeyhint="done"
+            autocomplete="off"
+            placeholder="e.g. The tools I stopped paying for this year"
+            aria-describedby="ideaError ideaCount"
+          ></textarea>
+          <button class="mic-btn" type="button" id="micBtn" aria-label="Say your idea" aria-pressed="false" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3.5" width="6" height="11" rx="3" />
+              <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20.5" />
+            </svg>
+          </button>
+        </div>
         <div class="field-meta">
           <p class="field-error" id="ideaError"></p>
           <p class="field-count" id="ideaCount">0/140</p>
+        </div>
+        <div class="landed-starters" id="landedStarters" hidden>
+          <p class="field-label" id="landedLabel">From what landed</p>
+          <div class="landed-list" role="group" aria-labelledby="landedLabel" id="landedList"></div>
+        </div>
+        <button class="note-toggle" type="button" id="noteToggle" aria-expanded="false" aria-controls="noteField">+ Add a note or link</button>
+        <div class="note-field" id="noteField" hidden>
+          <label class="field-label" for="ideaNote">Note <span class="optional">(optional)</span></label>
+          <textarea id="ideaNote" name="note" rows="2" maxlength="500" autocomplete="off" placeholder="A link, a source, what sparked it"></textarea>
         </div>
         <fieldset class="platforms">
           <legend class="field-label">Platform</legend>
@@ -275,6 +295,19 @@
       </div>
     </dialog>
 
+    <dialog class="sheet mix-sheet" id="mixSheet" aria-labelledby="mixTitle" aria-describedby="mixText">
+      <div class="data-body">
+        <span class="grabber" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="mixTitle">Mix two ideas</h2>
+        <p class="data-text" id="mixText">What if these two were one post?</p>
+        <div class="mix-notes" id="mixNotes"></div>
+        <div class="sheet-actions">
+          <button class="pill" type="button" id="mixAgain">Shake again</button>
+          <button class="pill primary" type="button" id="mixWrite">Write the mix</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog class="sheet recap-sheet" id="recapSheet" aria-labelledby="recapTitle" aria-describedby="recapRange">
       <div class="data-body">
         <span class="grabber" aria-hidden="true"></span>
@@ -331,6 +364,7 @@
         <span class="stamp" id="briefStamp" aria-hidden="true">Ready</span>
         <p class="brief-format" id="briefFormat"></p>
         <h2 class="brief-idea" id="briefIdea" tabindex="-1" autofocus></h2>
+        <p class="brief-note" id="briefNote" hidden></p>
 
         <div class="brief-field">
           <div class="brief-head">

@@ -1092,6 +1092,7 @@ export class JarScene {
     // A small contact shadow under the base. It fades as the jar lifts.
     const floorY = this.cy + (S.bottom + 3) * sc;
     this.drawShelf(ctx, floorY);
+    this.drawSeason(ctx);
     if (this.keepN) this.drawKeepsakes(ctx);
     const lift = clamp(-j.y / 90, -0.3, 1);
     const contact = clamp(1 - Math.max(0, lift) * 2.2, 0, 1);
@@ -1157,6 +1158,113 @@ export class JarScene {
     ctx.translate(0, LEDGE);
     place(2, () => this.drawBooks(ctx, -158));
     place(1, () => this.drawPlant(ctx, -110, n >= 4 ? this.keepIn(4) : 0));
+    ctx.restore();
+  }
+
+  /* A paper cutout pinned high on the wall, changing with the month:
+     a star in January, a heart in February, a flower in spring, a sun in
+     summer, a leaf in autumn, a snowflake in December. */
+  drawSeason(ctx) {
+    const m = new Date().getMonth();
+    const kind = m === 0 ? 'star' : m === 1 ? 'heart' : m <= 4 ? 'flower' : m <= 7 ? 'sun' : m <= 10 ? 'leaf' : 'snow';
+    const sc = this.scale;
+    const x = -134, y = -200;
+    ctx.save();
+    ctx.translate(this.cx + x * sc, this.cy + y * sc);
+    ctx.scale(sc, sc);
+    // Pin and thread.
+    ctx.fillStyle = this.dark ? '#bbb' : '#8a8f8b';
+    ctx.beginPath();
+    ctx.arc(0, -16, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    // A slow sway from the pin, unless motion is reduced.
+    const sway = this.reduced ? 0 : Math.sin(this.clock / 1400) * 0.06;
+    ctx.translate(0, -16);
+    ctx.rotate(sway);
+    ctx.strokeStyle = this.dark ? 'rgba(255,255,255,0.25)' : 'rgba(31,36,33,0.25)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 7);
+    ctx.stroke();
+    ctx.translate(0, 18);
+    ctx.shadowColor = this.sh(0.18);
+    ctx.shadowBlur = 3;
+    ctx.shadowOffsetY = 1.5;
+    const path = new Path2D();
+    if (kind === 'star') {
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 4.6 : 11;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        path.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      path.closePath();
+      ctx.fillStyle = '#f6d36b';
+    } else if (kind === 'heart') {
+      path.moveTo(0, 9);
+      path.bezierCurveTo(-13, 0, -9, -11, 0, -4);
+      path.bezierCurveTo(9, -11, 13, 0, 0, 9);
+      ctx.fillStyle = '#f2a6b6';
+    } else if (kind === 'flower') {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        path.moveTo(Math.cos(a) * 6 + 5, Math.sin(a) * 6);
+        path.arc(Math.cos(a) * 6, Math.sin(a) * 6, 5, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = '#f5b8c4';
+    } else if (kind === 'sun') {
+      path.arc(0, 0, 6.5, 0, Math.PI * 2);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const c = Math.cos(a), sn = Math.sin(a);
+        path.moveTo(c * 8.5 - sn * 2, sn * 8.5 + c * 2);
+        path.lineTo(c * 12.5, sn * 12.5);
+        path.lineTo(c * 8.5 + sn * 2, sn * 8.5 - c * 2);
+        path.closePath();
+      }
+      ctx.fillStyle = '#f6c75a';
+    } else if (kind === 'leaf') {
+      path.moveTo(0, -11);
+      path.bezierCurveTo(9, -5, 8, 6, 0, 11);
+      path.bezierCurveTo(-8, 6, -9, -5, 0, -11);
+      ctx.fillStyle = '#e59a5c';
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const c = Math.cos(a), sn = Math.sin(a);
+        // An arm: a slim diamond with two little side twigs.
+        path.moveTo(-sn * 1.4, c * 1.4);
+        path.lineTo(c * 12, sn * 12);
+        path.lineTo(sn * 1.4, -c * 1.4);
+        path.closePath();
+        const bx = c * 7, by = sn * 7;
+        for (const t of [0.6, -0.6]) {
+          const ca = Math.cos(a + t), sa = Math.sin(a + t);
+          path.moveTo(bx - sa * 0.9, by + ca * 0.9);
+          path.lineTo(bx + ca * 4, by + sa * 4);
+          path.lineTo(bx + sa * 0.9, by - ca * 0.9);
+          path.closePath();
+        }
+      }
+      path.moveTo(3, 0);
+      path.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#cfe0ec';
+    }
+    ctx.fill(path, 'nonzero');
+    ctx.shadowColor = 'transparent';
+    if (kind === 'leaf') {
+      ctx.strokeStyle = 'rgba(120,60,20,0.35)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -9);
+      ctx.lineTo(0, 9);
+      ctx.stroke();
+    } else if (kind === 'flower') {
+      ctx.fillStyle = '#f6d36b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

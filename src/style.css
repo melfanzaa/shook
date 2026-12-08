@@ -509,6 +509,136 @@ dialog::backdrop {
 .sheet textarea[aria-invalid='true'] {
   border-color: var(--danger);
 }
+/* The idea field holds a mic button in its corner when dictation exists. */
+.idea-field {
+  position: relative;
+}
+.idea-field:has(.mic-btn:not([hidden])) textarea {
+  padding-right: 52px;
+}
+.mic-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mic-btn[hidden] {
+  display: none;
+}
+.mic-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mic-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mic-btn[aria-pressed='true'] {
+    animation: listen 1.4s ease-in-out infinite;
+  }
+}
+@keyframes listen {
+  50% {
+    box-shadow: 0 0 0 6px rgb(var(--ink-rgb) / 0.08);
+  }
+}
+.mic-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .mic-btn:not([aria-pressed='true']):hover {
+    color: var(--ink);
+  }
+}
+
+/* A note or link behind the idea. */
+.note-toggle {
+  display: block;
+  min-height: 2.5rem;
+  margin: -6px 0 8px -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.note-toggle[hidden],
+.note-field[hidden],
+.landed-starters[hidden] {
+  display: none;
+}
+.note-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .note-toggle:hover {
+    color: var(--ink);
+  }
+}
+.note-field {
+  margin: 0 0 16px;
+}
+.sheet .note-field textarea {
+  min-height: 3.5rem;
+  font-size: 1rem;
+}
+
+/* New angles on posts that landed. */
+.landed-starters {
+  margin: -4px 0 14px;
+}
+.landed-list {
+  display: grid;
+  gap: 6px;
+}
+.landed-list button {
+  min-height: 2.5rem;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: rgb(var(--ink-rgb) / 0.05);
+  color: var(--ink);
+  font-family: var(--hand);
+  font-weight: 300;
+  font-size: 1rem;
+  line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
+}
+.landed-list button::before {
+  content: '★ ';
+  font-family: system-ui, sans-serif;
+  color: var(--ink-2);
+}
+.landed-list button:active {
+  transform: scale(0.98);
+}
+.landed-list button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .field-meta {
   display: flex;
   justify-content: space-between;
@@ -635,6 +765,20 @@ dialog::backdrop {
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--note-ink);
+}
+.brief-note {
+  margin: -10px 0 18px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--note-ink);
+  opacity: 0.8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.brief-note a {
+  color: inherit;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 3px;
 }
 .brief-idea {
   margin: 0 0 18px;
@@ -1214,6 +1358,44 @@ dialog::backdrop {
   margin: 12px 0 0;
   text-align: center;
   font-size: 0.875rem;
+}
+
+/* ---------- Mix two ideas ---------- */
+.mix-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 22px;
+}
+.mix-notes .plan-note {
+  width: auto;
+  aspect-ratio: auto;
+  min-height: 9.5rem;
+  padding: 16px 12px 12px;
+}
+.mix-notes .plan-note:first-child {
+  rotate: -2.5deg;
+}
+.mix-notes .plan-note:last-child {
+  rotate: 2deg;
+  translate: 0 6px;
+}
+.mix-notes .pn-text {
+  font-size: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mix-notes.dealt .plan-note {
+    animation: mix-in 380ms var(--ease-out) both;
+  }
+  .mix-notes.dealt .plan-note:last-child {
+    animation-delay: 90ms;
+  }
+}
+@keyframes mix-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
 }
 
 /* ---------- Last week, once at the start of a new week ---------- */
@@ -1915,6 +2097,10 @@ dialog::backdrop {
   transition-property: transform, color;
   transition-duration: 150ms;
   transition-timing-function: var(--ease-out);
+}
+.mix-btn {
+  right: auto;
+  left: 22px;
 }
 .vessel-btn[hidden] {
   display: none;

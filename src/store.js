@@ -64,9 +64,10 @@ export async function doneIdeas() {
   return (await allIdeas()).filter((i) => i.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
 }
 
-export async function addIdea({ text, platform, from, brief, pillar }) {
+export async function addIdea({ text, platform, from, brief, pillar, note }) {
   const idea = { id: newId(), text, platform, createdAt: Date.now(), done: false, brief: { ...emptyBrief(), ...brief } };
   if (pillar) idea.pillar = pillar;
+  if (note) idea.note = note;
   if (from) Object.assign(idea, { from, sample: false }); // made again from a posted idea: yours
   await run('readwrite', (s) => s.put(idea));
   return idea;

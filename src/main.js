@@ -18,17 +18,34 @@ const revealActions = $('revealActions');
 const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = () => reducedQuery.matches;
 const sound = new PaperSound();
+let quietShakeUntil = 0; // a Mix shake doesn't also reveal a note
+// A light tap from the phone (Android; iOS has no vibration for web pages).
+// Quiet mode keeps it still, like the sound.
+let lastBuzz = 0;
+function buzz(ms, gap = 0) {
+  if (sound.muted || !navigator.vibrate) return;
+  const now = performance.now();
+  if (now - lastBuzz < gap) return;
+  lastBuzz = now;
+  navigator.vibrate(ms);
+}
 
 const scene = new JarScene(canvas, {
   reducedMotion: reducedQuery.matches,
-  onCollide: (speed, onGlass) => sound.hit(speed, onGlass),
+  onCollide: (speed, onGlass) => {
+    sound.hit(speed, onGlass);
+    if (speed > 5) buzz(speed > 8 ? 9 : 5, 70); // only the firmer knocks
+  },
   onEvent: (name) => {
     if (name === 'fold') sound.fold();
     else if (name === 'lift') sound.lift();
-    else if (name === 'seat') sound.seat();
+    else if (name === 'seat') {
+      sound.seat();
+      buzz(12);
+    }
   },
   onRevealTap: () => openBrief(),
-  onShaken: () => revealOne(),
+  onShaken: () => performance.now() > quietShakeUntil && revealOne(),
 });
 // Notes are painted on a canvas: redraw them once the handwriting font arrives.
 document.fonts.load('300 16px "Shantell Sans"').then(() => scene.refreshSprites());
@@ -64,6 +81,7 @@ $('themeBtn').addEventListener('click', () => {
   localStorage.setItem(THEME, dark === systemDark.matches ? 'auto' : dark ? 'dark' : 'light');
   applyTheme();
   sound.lightSwitch(dark);
+  buzz(14);
   say(dark ? 'Dark room.' : 'Light room.');
 });
 applyTheme();
@@ -303,6 +321,7 @@ function placeClose() {
 function showClose(on) {
   noteTools.hidden = !on;
   $('vesselBtn').hidden = on;
+  $('mixBtn').hidden = on;
   if (on) placeClose();
 }
 
@@ -394,6 +413,7 @@ async function revealOne(id) {
   }
   const slip = await scene.reveal(id);
   if (!slip) return;
+  buzz(18);
   showReveal();
   // The note is drawn on a canvas, so its words go to screen readers here.
   say(`${slip.platform} idea: ${slip.text}`);
@@ -468,7 +488,7 @@ function setError(msg) {
 }
 
 // One sheet for adding and editing.
-function openIdeaSheet(idea = null, { text = '' } = {}) {
+function openIdeaSheet(idea = null, { text = '', note = '', platform: pick = '' } = {}) {
   editing = idea;
   addForm.reset();
   setError('');
@@ -478,7 +498,11 @@ function openIdeaSheet(idea = null, { text = '' } = {}) {
   deleteBtn.hidden = !idea;
   ideaText.value = idea?.text ?? text;
   ideaCount.textContent = `${ideaText.value.length}/140`;
-  const platform = idea?.platform ?? localStorage.getItem(LAST_PLATFORM);
+  stopDictation();
+  $('ideaNote').value = idea?.note ?? note;
+  showNoteField(Boolean($('ideaNote').value));
+  renderLandedStarters(!idea && !text && !note);
+  const platform = idea?.platform ?? (pick || localStorage.getItem(LAST_PLATFORM));
   const radio = addForm.querySelector(`input[value="${platform}"]`);
   if (radio) radio.checked = true;
   renderThemes(idea?.pillar ?? '');
@@ -770,6 +794,7 @@ ideaText.addEventListener('keydown', (e) => {
 });
 
 $('addCancel').addEventListener('click', closeIdeaSheet);
+addSheet.addEventListener('close', () => stopDictation());
 addSheet.addEventListener('cancel', (e) => {
   e.preventDefault();
   closeIdeaSheet();
@@ -777,6 +802,122 @@ addSheet.addEventListener('cancel', (e) => {
 // A tap on the dimmed backdrop closes the sheet.
 addSheet.addEventListener('click', (e) => {
   if (e.target === addSheet) closeIdeaSheet();
+});
+
+/* From what landed: new angles on posts marked Landed, ready to tweak.
+   No AI: a few plain patterns around your own words. */
+const ANGLES = [
+  (t) => `Part 2: ${t}`,
+  (t) => `What I'd do differently: ${t}`,
+  (t) => `The question I got most about "${t}"`,
+  (t) => `${t}, a year later`,
+  (t) => `The mistake I made before "${t}"`,
+  (t) => `How I'd explain "${t}" to a beginner`,
+];
+const shorten = (t, max) => {
+  const clean = t.replace(/[.!?…]+$/, '');
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 12))}…`;
+};
+function renderLandedStarters(isNew) {
+  const box = $('landedStarters');
+  const list = $('landedList');
+  const landed = isNew ? done.filter((i) => i.result === 'hit') : [];
+  box.hidden = !landed.length;
+  list.replaceChildren();
+  if (!landed.length) return;
+  const picks = [...landed].sort(() => Math.random() - 0.5).slice(0, 1);
+  const angles = [...ANGLES].sort(() => Math.random() - 0.5);
+  picks.forEach((post, k) => {
+    const text = angles[k](shorten(post.text, 70)).slice(0, 140);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.addEventListener('click', () => {
+      ideaText.value = text;
+      ideaText.dispatchEvent(new Event('input', { bubbles: true }));
+      const radio = addForm.querySelector(`input[name="platform"][value="${post.platform}"]`);
+      if (radio) radio.checked = true;
+      ideaText.focus();
+      ideaText.setSelectionRange(text.length, text.length);
+    });
+    list.append(b);
+  });
+}
+
+/* A note or link behind the idea: tucked away until you ask for it. */
+function showNoteField(show) {
+  $('noteField').hidden = !show;
+  $('noteToggle').hidden = show;
+  $('noteToggle').setAttribute('aria-expanded', String(show));
+}
+$('noteToggle').addEventListener('click', () => {
+  showNoteField(true);
+  $('ideaNote').focus();
+});
+
+// The note's text with its links made tappable; built as nodes, never as HTML.
+function fillNote(el, note) {
+  el.hidden = !note;
+  el.replaceChildren();
+  if (!note) return;
+  for (const part of note.split(/(https?:\/\/[^\s]+)/g)) {
+    if (!part) continue;
+    if (/^https?:\/\//.test(part)) {
+      const a = document.createElement('a');
+      const url = part.replace(/[.,;:!?)]+$/, '');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48) + (url.length > 60 ? '…' : '');
+      el.append(a, part.slice(url.length));
+    } else el.append(part);
+  }
+}
+
+/* Say it instead of typing: the browser's own speech recognition, where there is one. */
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn = $('micBtn');
+let dictation = null;
+micBtn.hidden = !Speech;
+function stopDictation() {
+  if (!dictation) return;
+  const d = dictation;
+  dictation = null;
+  d.abort();
+  micBtn.setAttribute('aria-pressed', 'false');
+}
+micBtn.addEventListener('click', () => {
+  if (dictation) return stopDictation();
+  const rec = new Speech();
+  rec.lang = navigator.language || 'en-US';
+  rec.interimResults = true;
+  rec.continuous = false;
+  const before = ideaText.value.trim();
+  rec.onresult = (e) => {
+    const heard = [...e.results].map((r) => r[0].transcript).join(' ').trim();
+    ideaText.value = (before ? `${before} ${heard}` : heard).slice(0, 140);
+    ideaText.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setError('Allow the microphone to say your idea, or type it.');
+    else if (e.error !== 'aborted' && e.error !== 'no-speech') setError("Couldn't hear that. Try again, or type it.");
+  };
+  rec.onend = () => {
+    if (dictation === rec) {
+      dictation = null;
+      micBtn.setAttribute('aria-pressed', 'false');
+    }
+  };
+  dictation = rec;
+  setError('');
+  micBtn.setAttribute('aria-pressed', 'true');
+  try {
+    rec.start();
+  } catch {
+    stopDictation();
+  }
 });
 
 addForm.addEventListener('submit', async (e) => {
@@ -789,11 +930,13 @@ addForm.addEventListener('submit', async (e) => {
   }
   const platform = new FormData(addForm).get('platform');
   const pillar = (managingThemes ? manageSelected : new FormData(addForm).get('pillar')) || null;
+  const note = $('ideaNote').value.trim() || null;
+  stopDictation();
   if (editing) {
     let idea;
     try {
       // An edited example is yours now: it stays across visits.
-      idea = await updateIdea(editing.id, { text, platform, pillar, sample: false });
+      idea = await updateIdea(editing.id, { text, platform, pillar, note, sample: false });
     } catch {
       setError("Couldn't save. Try again.");
       return;
@@ -809,7 +952,7 @@ addForm.addEventListener('submit', async (e) => {
   localStorage.setItem(LAST_PLATFORM, platform);
   let idea;
   try {
-    idea = await addIdea({ text, platform, pillar });
+    idea = await addIdea({ text, platform, pillar, note });
   } catch {
     setError("Couldn't save. Try again.");
     return;
@@ -1686,6 +1829,7 @@ function fillBrief(idea) {
   const brief = { ...emptyBrief(), ...idea.brief };
   $('briefFormat').textContent = `${idea.platform} · ${f.name}${idea.pillar ? ` · ${idea.pillar}` : ''}`;
   $('briefIdea').textContent = idea.text;
+  fillNote($('briefNote'), idea.note);
   $('qHook').textContent = f.questions.hook;
   $('qPoints').textContent = f.questions.points;
   $('qCta').textContent = f.questions.cta;
@@ -1743,7 +1887,7 @@ async function makeCopyFor(platform) {
   const hook = fields.hook.value.trim();
   let copy;
   try {
-    copy = await addIdea({ text: src.text, platform, pillar: src.pillar, from: src.id, brief: { hook } });
+    copy = await addIdea({ text: src.text, platform, pillar: src.pillar, note: src.note, from: src.id, brief: { hook } });
   } catch {
     briefSaved.textContent = "Couldn't make the copy. Try again.";
     return;
@@ -1889,6 +2033,7 @@ briefSheet.addEventListener('click', (e) => {
 function briefMarkdown(idea, b) {
   const f = formatFor(idea.platform);
   const out = [`# ${idea.text}`, '', `*${idea.platform} · ${f.name}*`, ''];
+  if (idea.note) out.push(`> ${idea.note.replace(/\n/g, '\n> ')}`, '');
   out.push('## Hook', b.hook || '_To write_', '');
   out.push('## Key points');
   b.points.forEach((p, i) => out.push(`${i + 1}. ${p || '_To write_'}`));
@@ -2235,6 +2380,66 @@ $('saveImage').addEventListener('click', async () => {
   }
   const slug = briefIdea.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'brief';
   await deliverImage(blob, `${slug}.png`, briefSaved);
+});
+
+/* ---------- Mix two ideas: two notes out at once, as a prompt to combine them ---------- */
+
+const mixSheet = $('mixSheet');
+let mixPair = [];
+function dealMix() {
+  const ids = new Set(scene.matching().map((b) => b.paper.id));
+  const pool = ideas.filter((i) => ids.has(i.id));
+  const pick = [];
+  while (pick.length < 2 && pool.length) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  mixPair = pick;
+  const box = $('mixNotes');
+  box.replaceChildren(
+    ...pick.map((i) => {
+      const n = document.createElement('div');
+      n.className = 'plan-note';
+      n.style.setProperty('--note', COLORS[i.platform] ?? COLORS.X);
+      const t = document.createElement('p');
+      t.className = 'pn-text';
+      t.textContent = i.text;
+      const m = document.createElement('p');
+      m.className = 'pn-meta';
+      m.textContent = i.platform;
+      n.append(t, m);
+      return n;
+    })
+  );
+  box.classList.remove('dealt');
+  void box.offsetWidth; // replay the deal
+  box.classList.add('dealt');
+  sound.fold();
+  buzz(10);
+  say(`${pick[0].text}, and ${pick[1].text}.`);
+}
+$('mixBtn').addEventListener('click', async () => {
+  if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
+  if (scene.matching().length < 2) {
+    hint.textContent = focus ? `Mixing needs two ${focusLabel()} ideas in the jar.` : 'Mixing needs two ideas in the jar.';
+    return;
+  }
+  quietShakeUntil = performance.now() + 4000;
+  scene.shake();
+  await pause(650); // the jar shakes, then two come out
+  dealMix();
+  await openDialog(mixSheet);
+  $('mixWrite').focus();
+});
+$('mixAgain').addEventListener('click', dealMix);
+$('mixWrite').addEventListener('click', async () => {
+  const [a, b] = mixPair;
+  await closeDialog(mixSheet);
+  openIdeaSheet(null, { note: `Mixed from:\n• ${a.text}\n• ${b.text}`, platform: a.platform });
+});
+mixSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeDialog(mixSheet).then(() => $('mixBtn').focus());
+});
+mixSheet.addEventListener('click', (e) => {
+  if (e.target === mixSheet) closeDialog(mixSheet).then(() => $('mixBtn').focus());
 });
 
 /* ---------- Last week: a quiet recap, once, the first time you open Shook in a new week ---------- */
@@ -2692,7 +2897,7 @@ function resultPicker(idea) {
 async function doItAgain(idea, btn) {
   let fresh;
   try {
-    fresh = await addIdea({ text: idea.text, platform: idea.platform, pillar: idea.pillar, from: idea.id });
+    fresh = await addIdea({ text: idea.text, platform: idea.platform, pillar: idea.pillar, note: idea.note, from: idea.id });
   } catch {
     $('doneStatus').textContent = "Couldn't add it. Try again.";
     return;
@@ -2973,6 +3178,7 @@ function searchHit(idea, words) {
   const parts = [
     ['', idea.text],
     ['Theme', idea.pillar ?? ''],
+    ['Note', idea.note ?? ''],
     ['Hook', b.hook],
     ...b.points.map((v, i) => [`Point ${i + 1}`, v]),
     ['CTA', b.cta],
