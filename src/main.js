@@ -55,7 +55,16 @@ function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelector('meta[name="theme-color"]').content = dark ? '#1C1B19' : '#F7F6F3';
   scene.setDark(dark);
+  $('themeBtn').setAttribute('aria-pressed', String(dark));
 }
+// The nav's sun/moon flips the room. Landing on what the device already uses
+// goes back to "auto", so it keeps following the device from then on.
+$('themeBtn').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  localStorage.setItem(THEME, dark === systemDark.matches ? 'auto' : dark ? 'dark' : 'light');
+  applyTheme();
+  say(dark ? 'Dark room.' : 'Light room.');
+});
 applyTheme();
 systemDark.addEventListener('change', applyTheme);
 // Dev only: __jar.timeScale = 0.1 replays every motion at a tenth of the speed.
