@@ -1,5 +1,8 @@
-// "Nothing to search": a flat isometric magnifying glass on a blank index card.
-// It hops from one spot to another, finds nothing, and hops back. 2.0s loop;
+// Search scenes: a flat isometric magnifying glass on an index card.
+// Empty (nothing to search, or no match): the card is blank, the glass hops
+// across it, finds nothing and hops back. With notes ("type a word to look
+// through N ideas"): four sticky notes lie on the card and the glass hops
+// from note to note, looking them over. 2.0s loop;
 // every pose is a pure function of time. Moving parts are re-projected from
 // 3D each frame (strokes stay uniform), with Echo motion blur only on fast
 // frames. Built with the flat-isometric-motion engine (src/iso, credits in
@@ -10,7 +13,7 @@ import './iso/iso-engine.js';
 const ISO = window.ISO;
 const LOOP = 2;
 
-export function createSearchScene() {
+export function createSearchScene({ notes = false } = {}) {
   const { v, projector, pathOf, el, ring, hull, shutterClock } = ISO;
 
   const figure = document.createElement('figure');
@@ -42,8 +45,27 @@ export function createSearchScene() {
     class: 'ink',
   }, gShadow);
   box(0, 0, 0, 150, 110, TOP, ['paper', 'g1', 'g2']).forEach((F) => el('path', { d: pathOf(F.q.map(P)), class: 'o ' + F.cls }, gBase));
-  for (const [y, x1] of [[96, 118], [84, 92]]) {
-    el('path', { d: pathOf([[16, y, TOP], [x1, y, TOP]].map(P), false), class: 'dash' }, gBase);
+  // Sticky notes, one per platform colour, each with a scribbled line.
+  const NOTE = 2;
+  const SURF = notes ? TOP + NOTE : TOP;
+  if (notes) {
+    // Far row first (larger y), then left to right, so nearer notes paint over.
+    const list = [
+      [20, 60, 'y'], [72, 62, 'p'],
+      [16, 12, 'o'], [70, 14, 'b'],
+    ];
+    for (const [x0, y0, c] of list) {
+      box(x0, y0, TOP, x0 + 40, y0 + 40, SURF, [c + '0', c + '1', c + '2']).forEach((F) =>
+        el('path', { d: pathOf(F.q.map(P)), class: 'o ' + F.cls }, gBase)
+      );
+      for (const [dy, len] of [[28, 26], [20, 18]]) {
+        el('path', { d: pathOf([[x0 + 7, y0 + dy, SURF], [x0 + 7 + len, y0 + dy, SURF]].map(P), false), class: 'dash' }, gBase);
+      }
+    }
+  } else {
+    for (const [y, x1] of [[96, 118], [84, 92]]) {
+      el('path', { d: pathOf([[16, y, TOP], [x1, y, TOP]].map(P), false), class: 'dash' }, gBase);
+    }
   }
 
   // Floating shadow of the lens on the card, shrinking as it rises.
@@ -70,8 +92,8 @@ export function createSearchScene() {
     { n: hd, idx: [1, 2, 6, 5], cls: 'p2' },
   ];
 
-  const A = [44, 62], B = [98, 50];
-  const REST = TOP + T;
+  const [A, B] = notes ? [[40, 80], [92, 82]] : [[44, 62], [98, 50]];
+  const REST = SURF + T;
   const H = 46; // hop height in world units
   const wrap = (t) => ((t % LOOP) + LOOP) % LOOP;
   const dir = v.norm([B[0] - A[0], B[1] - A[1], 0]);
@@ -123,7 +145,7 @@ export function createSearchScene() {
   function drawGlass(L, s) {
     const g = shape(s);
     L.rim.setAttribute('d', pathOf(g.rim));
-    L.face.setAttribute('d', pathOf(g.face));
+    L.face.setAttribute('d', pathOf(g.face) + pathOf(g.glass)); // a ring: the glass shows through
     L.glass.setAttribute('d', pathOf(g.glass));
     L.glint.setAttribute('d', pathOf(g.glint, false));
     HFACES.forEach((F, i) => L.handle[i].setAttribute('d', g.hn[i] ? pathOf(F.idx.map((k) => g.handle[k])) : ''));
@@ -131,7 +153,7 @@ export function createSearchScene() {
 
   const fx = ISO.echo(gHero, (g) => ({
     rim: el('path', { class: 'o g2' }, g),
-    face: el('path', { class: 'o paper' }, g),
+    face: el('path', { class: 'o paper', 'fill-rule': 'evenodd' }, g),
     glass: el('path', { class: 'o lens' }, g),
     glint: el('path', { class: 'glint' }, g),
     handle: HFACES.map((F) => el('path', { class: 'o ' + F.cls }, g)),
@@ -156,7 +178,7 @@ export function createSearchScene() {
     if (lift < 0.5) shadow.setAttribute('d', '');
     else {
       const k = Math.max(0.5, 1 - lift / 100);
-      shadow.setAttribute('d', pathOf(ring([s.x, s.y, TOP], [1, 0, 0], [0, 1, 0], R * k).map(P)));
+      shadow.setAttribute('d', pathOf(ring([s.x, s.y, SURF], [1, 0, 0], [0, 1, 0], R * k).map(P)));
       shadow.style.opacity = String(0.3 * k);
     }
   }
@@ -186,7 +208,7 @@ export function createSearchScene() {
   reducedQuery.addEventListener('change', sync);
 
   render(0);
-  if (import.meta.env.DEV) window.__searchScene = { render, pose, tl, fx };
+  if (import.meta.env.DEV) window[notes ? '__searchNotes' : '__searchScene'] = { render, pose, tl, fx };
 
   return {
     el: figure,
