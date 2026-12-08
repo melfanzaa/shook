@@ -4,6 +4,7 @@ import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
 import { formatFor, pickHooks } from './prompts.js';
+import { nextSpark } from './sparks.js';
 import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, renamePillar, emptyBrief, isDusty, isExample, ageDays } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -528,6 +529,7 @@ function openIdeaSheet(idea = null, { text = '', note = '', platform: pick = '' 
   $('ideaNote').value = idea?.note ?? note;
   showNoteField(Boolean($('ideaNote').value));
   renderLandedStarters(!idea && !text && !note);
+  showSpark(!idea && !text && !note);
   const platform = idea?.platform ?? (pick || localStorage.getItem(LAST_PLATFORM));
   const radio = addForm.querySelector(`input[value="${platform}"]`);
   if (radio) radio.checked = true;
@@ -871,6 +873,19 @@ function renderLandedStarters(isNew) {
     list.append(b);
   });
 }
+
+/* Idea sparks: a question above an empty new idea. The answer is the idea. */
+function showSpark(on) {
+  const box = $('spark');
+  box.hidden = !on;
+  ideaText.setAttribute('aria-describedby', on ? 'sparkText ideaError ideaCount' : 'ideaError ideaCount');
+  if (on) $('sparkText').textContent = nextSpark();
+}
+$('sparkNext').addEventListener('click', () => {
+  $('sparkText').textContent = nextSpark();
+  sound.fold?.();
+  say($('sparkText').textContent);
+});
 
 /* A note or link behind the idea: tucked away until you ask for it. */
 function showNoteField(show) {

@@ -674,6 +674,77 @@ dialog::backdrop {
   font-size: 1rem;
 }
 
+/* Idea sparks (src/sparks.js): one question above an empty new idea. */
+.spark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 14px;
+  padding: 8px 6px 8px 14px;
+  border-radius: 14px;
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+.spark[hidden] {
+  display: none;
+}
+.spark-q {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--hand);
+  font-weight: 300;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.spark-label {
+  display: block;
+  margin-bottom: 2px;
+  color: rgb(var(--ink-rgb) / 0.72); /* --ink-2 dips under 4.5:1 on the tint */
+  font-family: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+.spark-btn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.spark-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.spark-btn:active svg {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spark-btn svg {
+    transition: transform 200ms ease-out;
+  }
+}
+.spark-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .spark-btn:hover {
+    color: var(--ink);
+  }
+}
+
 /* New angles on posts that landed. */
 .landed-starters {
   margin: -4px 0 14px;

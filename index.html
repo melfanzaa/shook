@@ -181,6 +181,12 @@
       <form id="addForm" novalidate>
         <span class="grabber" aria-hidden="true"></span>
         <h2 class="sheet-title" id="addTitle">New idea</h2>
+        <div class="spark" id="spark" hidden>
+          <p class="spark-q"><span class="spark-label">Stuck? Answer this:</span> <span id="sparkText"></span></p>
+          <button class="spark-btn" type="button" id="sparkNext" aria-label="Another question">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5" /></svg>
+          </button>
+        </div>
         <label class="field-label" for="ideaText">Your idea, in one sentence</label>
         <div class="idea-field">
           <textarea
