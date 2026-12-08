@@ -31,6 +31,12 @@
         </button>
       </div>
       <span class="nav-sep" aria-hidden="true"></span>
+      <button class="nav-icon" id="searchBtn" type="button" aria-label="Search ideas" aria-keyshortcuts="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.75" cy="10.75" r="5.75" />
+          <path d="M15 15l4.5 4.5" />
+        </svg>
+      </button>
       <button class="nav-icon" id="dataBtn" type="button" aria-label="Backup and restore">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 13.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18v-4.5" />
@@ -57,6 +63,10 @@
           <span class="muted">On the wall,</span><br /><span id="wallCount">nothing yet.</span>
         </h2>
         <p class="wall-empty" id="wallEmpty">Finish a brief, then put it on the wall. It stays here until you post it.</p>
+        <div class="rhythm" id="rhythm" hidden>
+          <span class="rh-bar" id="rhBar" aria-hidden="true"></span>
+          <span class="rh-text" id="rhText"></span>
+        </div>
         <div class="week" id="week" aria-label="This week"></div>
         <div class="wall-days" id="wallDays"></div>
         <div class="wall-actions">
@@ -174,6 +184,23 @@
       <p class="sr-only" id="doneStatus" role="status"></p>
       <div class="sheet-actions">
         <button class="pill" type="button" id="doneClose">Close</button>
+      </div>
+    </dialog>
+
+    <dialog class="sheet search-sheet" id="searchSheet" aria-labelledby="searchTitle">
+      <span class="grabber" aria-hidden="true"></span>
+      <h2 class="sr-only" id="searchTitle">Search</h2>
+      <form class="search-field" id="searchForm" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.75" cy="10.75" r="5.75" />
+          <path d="M15 15l4.5 4.5" />
+        </svg>
+        <input type="search" id="searchInput" aria-label="Search ideas and briefs" placeholder="Search the jar, wall and posted" autocomplete="off" enterkeyhint="search" aria-controls="searchList" />
+      </form>
+      <div class="search-list" id="searchList"></div>
+      <p class="sr-only" id="searchStatus" role="status"></p>
+      <div class="sheet-actions">
+        <button class="pill" type="button" id="searchClose">Close</button>
       </div>
     </dialog>
 

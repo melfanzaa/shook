@@ -1131,12 +1131,20 @@ dialog::backdrop {
 /* ---------- The week on the wall ---------- */
 
 .week {
-  position: relative;
+  /* Stays in reach while the wall scrolls: a drop target for dragged notes. */
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 64px);
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
-  max-width: 440px;
-  margin: 26px auto 0;
+  max-width: 448px;
+  margin: 22px auto 0;
+  padding: 4px;
+  border-radius: 18px;
+  background: rgba(247, 246, 243, 0.82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 /* The white card under the chosen day; it slides between days. */
 .week-thumb {
@@ -1322,14 +1330,16 @@ dialog::backdrop {
   line-height: 22px;
   font-variant-numeric: tabular-nums;
 }
-.done-sheet {
+.done-sheet,
+.search-sheet {
   height: calc(100dvh - 48px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
 }
-.done-sheet:not([open]) {
+.done-sheet:not([open]),
+.search-sheet:not([open]) {
   display: none;
 }
 .done-sheet .sheet-title {
@@ -1367,7 +1377,8 @@ dialog::backdrop {
 .done-filter .chip-all span::before {
   display: none;
 }
-.done-list {
+.done-list,
+.search-list {
   flex: 1 1 auto;
   min-height: 0;
   margin: 0 -20px 12px;
@@ -1590,4 +1601,114 @@ dialog::backdrop {
 /* A counter under a field nudges the starter chips down a little. */
 .limit:not(:empty) + .chips {
   margin-top: -2px;
+}
+
+/* ---------- This week, on the wall ---------- */
+
+.rhythm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.rh-text {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.rh-bar {
+  display: flex;
+  gap: 3px;
+}
+.rh-bar i {
+  width: 14px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(31, 36, 33, 0.12);
+}
+.rh-bar i.on {
+  background: var(--ink);
+}
+
+/* Dragging a note between days. */
+.wall-note {
+  -webkit-touch-callout: none;
+}
+.wall-note.ghost {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  pointer-events: none;
+  scale: 1.06;
+  box-shadow:
+    0px 2px 4px oklch(0 0 0 / 0.12),
+    4px 22px 30px -12px oklch(0 0 0 / 0.35);
+}
+.week.drop-ready {
+  box-shadow: 0 0 0 1px rgba(31, 36, 33, 0.08);
+}
+.week.drop-ready .week-day {
+  outline: 1.5px dashed rgba(31, 36, 33, 0.22);
+  outline-offset: -3px;
+}
+.week.drop-ready .week-day.drop-over {
+  outline: 2px solid var(--ink);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+/* ---------- Search ---------- */
+.search-field {
+  position: relative;
+  margin: 0 0 6px;
+}
+.search-field svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  translate: 0 -50%;
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.search-field input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 16px 0 42px;
+  border: 1px solid rgba(31, 36, 33, 0.16);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem; /* 16px keeps iOS from zooming in */
+}
+.search-field input::placeholder {
+  color: var(--ink-2);
+}
+.search-field input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.search-list {
+  margin-bottom: 12px;
+  padding-bottom: 4px;
+}
+.search-list mark {
+  border-radius: 3px;
+  background: rgba(255, 226, 122, 0.75);
+  color: inherit;
+}
+.search-extra {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.search-item .done-text {
+  overflow-wrap: anywhere;
 }

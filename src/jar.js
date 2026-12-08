@@ -500,17 +500,14 @@ export class JarScene {
 
   /* ---------- paper out: rise and unfold ---------- */
 
-  async reveal() {
-    if (this.busy || this.revealed || !this.matching().length) return null;
+  // With an id (from search) that exact note comes out, whatever the filter.
+  async reveal(id) {
+    const pool = id ? this.papers.filter((b) => b.paper.id === id) : this.matching();
+    if (this.busy || this.revealed || !pool.length) return null;
     this.busy = true;
     this.drag = null;
     this.shakeStart = -1;
 
-    const pool = this.matching();
-    if (!pool.length) {
-      this.busy = false;
-      return null;
-    }
     const pick = pool[Math.floor(Math.random() * pool.length)];
     const body = this.papers.splice(this.papers.indexOf(pick), 1)[0];
     Composite.remove(this.engine.world, body);

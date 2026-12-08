@@ -40,6 +40,7 @@ reducedQuery.addEventListener('change', (e) => scene.setReducedMotion(e.matches)
 
 let ideas = [];
 let pinned = []; // planned posts on the wall, newest first
+let done = []; // finished ideas, newest first
 const plural = new Intl.PluralRules('en');
 const countText = (n) =>
   n === 0 ? 'The jar is empty' : `${n} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} in the jar`;
@@ -138,13 +139,13 @@ function showReveal() {
   if (hadFocus) $('makeBrief').focus();
 }
 
-async function revealOne() {
+async function revealOne(id) {
   if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
-  if (!scene.matching().length) {
+  if (!id && !scene.matching().length) {
     hint.textContent = focus ? `No ${focus} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
     return;
   }
-  const slip = await scene.reveal();
+  const slip = await scene.reveal(id);
   if (!slip) return;
   showReveal();
   // The note is drawn on a canvas, so its words go to screen readers here.
@@ -558,10 +559,38 @@ function emptyDay(k) {
   return box;
 }
 
+// This week (Monday to Sunday): what's posted and what's still planned.
+// A calm count, not a streak.
+function renderRhythm() {
+  const el = $('rhythm');
+  if (!el) return;
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  const [from, to] = [dayKey(monday), dayKey(sunday)];
+  const posted = done.filter((i) => (i.doneAt ?? 0) >= monday.getTime()).length;
+  const toGo = pinned.filter((i) => i.planDate >= from && i.planDate <= to).length;
+  el.hidden = posted + toGo === 0;
+  if (el.hidden) return;
+  $('rhText').textContent =
+    toGo === 0
+      ? `This week: ${posted} posted. Nothing left on the plan.`
+      : `This week: ${posted} posted · ${toGo} to go`;
+  const total = Math.min(posted + toGo, 14);
+  $('rhBar').replaceChildren(
+    ...Array.from({ length: total }, (_, i) => {
+      const seg = document.createElement('i');
+      if (i < Math.min(posted, total)) seg.className = 'on';
+      return seg;
+    })
+  );
+}
+
 function renderWall({ stuck } = {}) {
   const n = pinned.length;
   $('wallCount').textContent = n ? `${n} ${plural.select(n) === 'one' ? 'post' : 'posts'} planned.` : 'nothing yet.';
   $('wallEmpty').hidden = n > 0;
+  renderRhythm();
   renderWeek();
   const days = nextDays().map(dayKey);
   const sel = currentDay();
@@ -586,6 +615,134 @@ function renderWall({ stuck } = {}) {
   badge.textContent = n;
   wallBtn.setAttribute('aria-label', n ? `Wall, ${n} planned` : 'Wall');
   renderNav();
+}
+
+/* Drag a wall note onto a day in the week strip. Touch: hold, then drag.
+   Mouse: just drag. The day chips in the brief do the same by keyboard. */
+
+const HOLD_MS = 320;
+let drag = null;
+let swallowClick = false;
+
+wallDays.addEventListener('pointerdown', (e) => {
+  const note = e.target.closest('.wall-note');
+  if (!note || e.button > 0 || drag) return;
+  const idea = pinned.find((i) => i.id === note.dataset.id);
+  if (!idea) return;
+  drag = { note, idea, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, touch: e.pointerType !== 'mouse', active: false };
+  if (drag.touch) drag.timer = setTimeout(startDrag, HOLD_MS);
+});
+
+function startDrag() {
+  if (!drag || drag.active) return;
+  drag.active = true;
+  const r = drag.note.getBoundingClientRect();
+  const ghost = drag.note.cloneNode(true);
+  ghost.classList.add('ghost');
+  ghost.classList.remove('stuck');
+  Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  document.body.append(ghost);
+  drag.ghost = ghost;
+  drag.note.classList.add('away');
+  $('week').classList.add('drop-ready');
+  navigator.vibrate?.(8);
+  sound.lift();
+  moveGhost();
+}
+
+function moveGhost() {
+  const { ghost, x, y, px, py } = drag;
+  ghost.style.translate = `${px - x}px ${py - y}px`;
+  const cell = document.elementFromPoint(px, py)?.closest('.week-day');
+  $('week').querySelectorAll('.drop-over').forEach((c) => c !== cell && c.classList.remove('drop-over'));
+  cell?.classList.add('drop-over');
+  drag.over = cell?.dataset.day ?? null;
+  // Near the top or bottom edge the wall scrolls along.
+  const wr = wallEl.getBoundingClientRect();
+  if (py < wr.top + 120) wallEl.scrollTop -= 10;
+  else if (py > wr.bottom - 80) wallEl.scrollTop += 10;
+}
+
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  drag.px = e.clientX;
+  drag.py = e.clientY;
+  const moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
+  if (!drag.active) {
+    if (drag.touch && moved > 8) endDrag(); // a scroll, not a hold
+    else if (!drag.touch && moved > 6) startDrag();
+    return;
+  }
+  e.preventDefault();
+  moveGhost();
+});
+// Once a note is picked up, the finger moves the note, not the page.
+document.addEventListener('touchmove', (e) => drag?.active && e.preventDefault(), { passive: false });
+document.addEventListener('pointerup', () => drag && endDrag(true));
+document.addEventListener('pointercancel', () => drag && endDrag());
+wallDays.addEventListener('contextmenu', (e) => e.target.closest('.wall-note') && e.preventDefault());
+// The click that ends a drag doesn't open the brief.
+wallDays.addEventListener(
+  'click',
+  (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  true
+);
+
+async function endDrag(dropped = false) {
+  const d = drag;
+  drag = null;
+  clearTimeout(d.timer);
+  if (!d.active) return;
+  swallowClick = true;
+  setTimeout(() => (swallowClick = false), 400);
+  const week = $('week');
+  week.classList.remove('drop-ready');
+  week.querySelectorAll('.drop-over').forEach((c) => c.classList.remove('drop-over'));
+  const target = dropped ? d.over : null;
+  const cell = target && week.querySelector(`[data-day="${target}"]`);
+
+  if (!target || target === d.idea.planDate) {
+    // Back to where it was.
+    // The ghost sits at its start rect plus a translate; aim at the note's rect now.
+    const r = d.note.getBoundingClientRect();
+    const back = `${r.left - parseFloat(d.ghost.style.left)}px ${r.top - parseFloat(d.ghost.style.top)}px`;
+    await d.ghost.animate([{ translate: d.ghost.style.translate }, { translate: back }], {
+      duration: reduced() ? 0 : 220,
+      easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+      fill: 'forwards',
+    }).finished;
+    d.ghost.remove();
+    d.note.classList.remove('away');
+    return;
+  }
+
+  // Into the day: the note shrinks into its cell.
+  const c = cell.getBoundingClientRect();
+  const g = d.ghost.getBoundingClientRect();
+  const [tx, ty] = d.ghost.style.translate.split(' ').map((v) => parseFloat(v) || 0);
+  d.ghost.animate(
+    [
+      { translate: `${tx}px ${ty}px`, scale: 1.06, opacity: 1 },
+      { translate: `${tx + c.left + c.width / 2 - (g.left + g.width / 2)}px ${ty + c.top + c.height / 2 - (g.top + g.height / 2)}px`, scale: 0.15, opacity: 0 },
+    ],
+    { duration: reduced() ? 0 : 280, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }
+  ).finished.then(() => d.ghost.remove());
+  let moved;
+  try {
+    moved = await updateIdea(d.idea.id, { planDate: target });
+  } catch {
+    d.note.classList.remove('away');
+    return;
+  }
+  pinned = pinned.map((i) => (i.id === moved.id ? moved : i));
+  renderWall();
+  sound.seat();
+  say(`Moved to ${dayLong(target)}.`);
 }
 
 // The dark thumb sits under the current view's tab.
@@ -1301,7 +1458,6 @@ $('toCalendar').addEventListener('click', () => {
 
 const doneSheet = $('doneSheet');
 const doneList = $('doneList');
-let done = [];
 let doneFilter = '';
 
 const startOfWeek = (t) => {
@@ -1315,6 +1471,7 @@ async function refreshDoneCount() {
   const btn = $('openDone');
   btn.hidden = done.length === 0;
   $('doneCount').textContent = done.length;
+  renderRhythm();
   btn.setAttribute('aria-label', `Posted, ${done.length}`);
 }
 
@@ -1486,6 +1643,223 @@ doneSheet.addEventListener('click', (e) => {
 });
 doneSheet.addEventListener('close', () => $('openDone').hidden || $('openDone').focus({ preventScroll: true }));
 refreshDoneCount();
+
+/* ---------- Search: one box for the jar, the wall and Posted ---------- */
+
+const searchSheet = $('searchSheet');
+const searchInput = $('searchInput');
+const searchList = $('searchList');
+const searchStatus = $('searchStatus');
+let searchTimer = 0;
+// Read fresh when the sheet opens: brief drafts autosave straight to the store.
+let found = { jar: [], wall: [], posted: [] };
+
+// Case and accents don't matter: "cafe" finds "Café".
+const fold = (t) => (t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function searchHit(idea, words) {
+  const b = { ...emptyBrief(), ...idea.brief };
+  const parts = [
+    ['', idea.text],
+    ['Hook', b.hook],
+    ...b.points.map((v, i) => [`Point ${i + 1}`, v]),
+    ['CTA', b.cta],
+  ];
+  const all = fold(parts.map((p) => p[1]).join(' \n '));
+  if (!words.every((w) => all.includes(w))) return null;
+  // When the idea itself doesn't say it, show the brief line that does.
+  const inText = words.every((w) => fold(idea.text).includes(w));
+  const extra = inText ? null : parts.slice(1).find(([, v]) => words.some((w) => fold(v).includes(w)));
+  return { idea, extra };
+}
+
+// Text with the matching words marked; built as nodes, never as HTML.
+function marked(text, words) {
+  const f = fold(text);
+  const spans = [];
+  for (const w of words) {
+    for (let i = f.indexOf(w); i !== -1 && w; i = f.indexOf(w, i + w.length)) spans.push([i, i + w.length]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  const frag = document.createDocumentFragment();
+  let at = 0;
+  for (const [a, b] of spans) {
+    if (a < at) continue;
+    frag.append(text.slice(at, a));
+    const m = document.createElement('mark');
+    m.textContent = text.slice(a, b);
+    frag.append(m);
+    at = b;
+  }
+  frag.append(text.slice(at));
+  return frag;
+}
+
+function searchRow({ idea, extra }, words, where, go) {
+  const li = document.createElement('li');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'done-item search-item';
+  btn.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
+  const sw = document.createElement('span');
+  sw.className = 'done-swatch';
+  const text = document.createElement('span');
+  text.className = 'done-text';
+  // NFD folding can shift indexes on accented text; mark only when lengths agree.
+  const canMark = (t) => fold(t).length === t.length;
+  text.append(canMark(idea.text) ? marked(idea.text, words) : idea.text);
+  if (extra) {
+    const ex = document.createElement('span');
+    ex.className = 'search-extra';
+    ex.append(`${extra[0]}: `, canMark(extra[1]) ? marked(extra[1], words) : extra[1]);
+    text.append(ex);
+  }
+  const meta = document.createElement('span');
+  meta.className = 'done-meta';
+  meta.textContent = `${idea.platform} · ${where}`;
+  text.append(meta);
+  btn.append(sw, text);
+  btn.insertAdjacentHTML('beforeend', '<svg class="done-chevron search-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>');
+  btn.addEventListener('click', go);
+  li.append(btn);
+  return li;
+}
+
+function renderSearch() {
+  const words = fold(searchInput.value).split(/\s+/).filter(Boolean);
+  const total = found.jar.length + found.wall.length + found.posted.length;
+  if (!words.length) {
+    const p = document.createElement('p');
+    p.className = 'done-empty';
+    p.textContent = total
+      ? `Type a word to look through ${total} ${plural.select(total) === 'one' ? 'idea' : 'ideas'} and their briefs.`
+      : 'Nothing to search yet. Add an idea first.';
+    searchList.replaceChildren(p);
+    searchStatus.textContent = '';
+    return;
+  }
+  const find = (list) => list.map((i) => searchHit(i, words)).filter(Boolean);
+  const byDate = (a, b) => (a.idea.planDate ?? '').localeCompare(b.idea.planDate ?? '');
+  const groups = [
+    ['In the jar', find(found.jar), () => 'In the jar', (i) => () => goJar(i)],
+    ['On the wall', find(found.wall).sort(byDate), (i) => dayLong(i.planDate ?? dayKey(new Date())), (i) => () => goWall(i)],
+    ['Posted', find(found.posted), (i) => `Posted ${shortDate(i.doneAt ?? 0)}`, (i) => () => goPosted(i)],
+  ].filter((g) => g[1].length);
+  const n = groups.reduce((sum, g) => sum + g[1].length, 0);
+  searchStatus.textContent = n ? `${n} ${plural.select(n) === 'one' ? 'result' : 'results'}.` : 'No results.';
+  if (!n) {
+    const p = document.createElement('p');
+    p.className = 'done-empty';
+    p.textContent = `Nothing matches “${searchInput.value.trim()}”. Try a shorter word.`;
+    searchList.replaceChildren(p);
+    return;
+  }
+  searchList.replaceChildren(
+    ...groups.flatMap(([title, hits, where, go]) => {
+      const h = document.createElement('h3');
+      h.className = 'done-week';
+      h.textContent = title;
+      const c = document.createElement('span');
+      c.textContent = ` · ${hits.length}`;
+      h.append(c);
+      const ul = document.createElement('ul');
+      ul.className = 'done-items';
+      ul.append(...hits.map((hit) => searchRow(hit, words, where(hit.idea), go(hit.idea))));
+      return [h, ul];
+    })
+  );
+}
+
+async function openSearch() {
+  if (scene.busy || document.querySelector('dialog[open]')) return;
+  await refreshDoneCount();
+  const all = await allIdeas().catch(() => []);
+  const inJar = new Set(ideas.map((i) => i.id));
+  found = {
+    jar: all.filter((i) => inJar.has(i.id)),
+    wall: all.filter((i) => i.onWall && !i.done),
+    posted: done,
+  };
+  renderSearch();
+  searchList.scrollTop = 0;
+  await openDialog(searchSheet);
+  searchInput.focus();
+  searchInput.select();
+}
+
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    renderSearch();
+    searchList.scrollTop = 0;
+  }, 120);
+});
+// Enter opens the first result.
+$('searchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  clearTimeout(searchTimer);
+  renderSearch();
+  searchList.querySelector('.search-item')?.click();
+});
+$('searchBtn').addEventListener('click', openSearch);
+$('searchClose').addEventListener('click', () => closeDialog(searchSheet));
+searchSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeDialog(searchSheet);
+});
+searchSheet.addEventListener('click', (e) => {
+  if (e.target === searchSheet) closeDialog(searchSheet);
+});
+// "/" opens search from anywhere that isn't a text field.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, [contenteditable]') || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  openSearch();
+});
+
+// A jar result comes out of the jar, even if the filter would hide it.
+async function goJar(idea) {
+  await closeDialog(searchSheet);
+  if (atWall) {
+    closeWall();
+    while (atWall) await nextFrame();
+    await pause(640);
+  }
+  if (scene.revealed?.id === idea.id) return;
+  if (scene.revealed) await putBack();
+  await revealOne(idea.id);
+}
+
+// A wall result: the wall, its day, then its brief.
+async function goWall(idea) {
+  await closeDialog(searchSheet);
+  if (scene.revealed) await putBack();
+  if (!atWall) {
+    openWall();
+    await pause(640);
+  }
+  if (idea.planDate && nextDays().map(dayKey).includes(idea.planDate)) selectDay(idea.planDate);
+  const note = wallDays.querySelector(`.wall-note[data-id="${CSS.escape(idea.id)}"]`);
+  if (!note) return;
+  note.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  await pause(200);
+  openBrief(pinned.find((i) => i.id === idea.id) ?? idea, { from: note });
+}
+
+// A posted result: the Posted sheet with that row open.
+async function goPosted(idea) {
+  await closeDialog(searchSheet);
+  doneFilter = '';
+  $('doneFilter').querySelector('input[value=""]').checked = true;
+  renderDone();
+  await openDialog(doneSheet);
+  const btn = doneList.querySelector(`[aria-controls="done-${CSS.escape(idea.id)}"]`);
+  if (!btn) return;
+  btn.click();
+  btn.scrollIntoView({ block: 'nearest' });
+  btn.focus({ preventScroll: true });
+}
 
 // Audio can only start after a gesture.
 window.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
