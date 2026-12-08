@@ -1,5 +1,5 @@
 import './style.css';
-import { JarScene } from './jar.js';
+import { JarScene, CONTAINERS, drawContainerPreview } from './jar.js';
 import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
@@ -32,6 +32,14 @@ const scene = new JarScene(canvas, {
 });
 // Notes are painted on a canvas: redraw them once the handwriting font arrives.
 document.fonts.load('300 16px "Shantell Sans"').then(() => scene.refreshSprites());
+/* Where the notes live: the glass jar or another container, remembered. */
+const VESSEL = 'shook:vessel';
+const vesselName = (id) => (CONTAINERS.find((v) => v.id === id) ?? CONTAINERS[0]).name;
+function useVessel(id) {
+  scene.setVessel(id);
+  canvas.setAttribute('aria-label', `A ${vesselName(id).toLowerCase()} of sticky notes, one per idea. Drag it to shake.`);
+}
+useVessel(localStorage.getItem(VESSEL) ?? 'jar');
 // Dev only: __jar.timeScale = 0.1 replays every motion at a tenth of the speed.
 if (import.meta.env.DEV) window.__jar = scene;
 reducedQuery.addEventListener('change', (e) => scene.setReducedMotion(e.matches));
@@ -257,6 +265,7 @@ function placeClose() {
 }
 function showClose(on) {
   noteTools.hidden = !on;
+  $('vesselBtn').hidden = on;
   if (on) placeClose();
 }
 
@@ -1261,6 +1270,53 @@ document.addEventListener('pointerup', (e) => {
   swipe = null;
 });
 document.addEventListener('pointercancel', () => (swipe = null));
+
+/* ---------- Container picker ---------- */
+
+const vesselSheet = $('vesselSheet');
+function renderVessels() {
+  const list = $('vesselList');
+  const now = localStorage.getItem(VESSEL) ?? 'jar';
+  list.querySelectorAll('.vessel-opt').forEach((el) => el.remove());
+  for (const v of CONTAINERS) {
+    const label = document.createElement('label');
+    label.className = 'vessel-opt';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'vessel';
+    input.value = v.id;
+    input.checked = v.id === now;
+    const pic = document.createElement('canvas');
+    pic.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.textContent = v.name;
+    label.append(input, pic, name);
+    list.append(label);
+  }
+}
+$('vesselBtn').addEventListener('click', async () => {
+  if (scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
+  renderVessels();
+  await openDialog(vesselSheet);
+  // Drawn once they have a size on screen.
+  for (const c of $('vesselList').querySelectorAll('canvas')) drawContainerPreview(c, c.previousElementSibling.value);
+  $('vesselList').querySelector('input:checked')?.focus();
+});
+$('vesselList').addEventListener('change', (e) => {
+  const id = e.target.value;
+  localStorage.setItem(VESSEL, id);
+  useVessel(id);
+  sound.seat();
+  say(`Your notes are in the ${vesselName(id).toLowerCase()} now.`);
+});
+$('vesselDone').addEventListener('click', () => closeDialog(vesselSheet).then(() => $('vesselBtn').focus()));
+vesselSheet.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeDialog(vesselSheet).then(() => $('vesselBtn').focus());
+});
+vesselSheet.addEventListener('click', (e) => {
+  if (e.target === vesselSheet) closeDialog(vesselSheet);
+});
 
 /* ---------- Backup and restore ---------- */
 

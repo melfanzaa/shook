@@ -98,6 +98,9 @@
           role="img"
           aria-label="A glass jar of sticky notes, one per idea. Drag it to shake."
         ></canvas>
+        <button class="vessel-btn" id="vesselBtn" type="button" aria-haspopup="dialog" aria-label="Change container">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10M8 4v3.5c-1.8 1-3 2.9-3 5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5c0-2.1-1.2-4-3-5V4" /><path d="M9.5 13.5l2 2 3.5-4" /></svg>
+        </button>
         <div class="note-tools" id="noteTools" hidden>
           <button class="note-tool" id="noteEdit" type="button" aria-label="Edit idea">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l4 4M4.5 19.5l1-4.5L15.8 4.7a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L9 18.5z" /></svg>
@@ -268,6 +271,19 @@
         </div>
         <p class="data-status" id="dataStatus" role="status"></p>
         <input type="file" id="restoreFile" accept="application/json,.json" hidden />
+      </div>
+    </dialog>
+
+    <dialog class="sheet" id="vesselSheet" aria-labelledby="vesselTitle">
+      <div class="data-body">
+        <span class="grabber" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="vesselTitle">Where do your notes go?</h2>
+        <fieldset class="vessel-list" id="vesselList">
+          <legend class="sr-only">Container</legend>
+        </fieldset>
+        <div class="sheet-actions">
+          <button class="pill primary" type="button" id="vesselDone">Done</button>
+        </div>
       </div>
     </dialog>
 

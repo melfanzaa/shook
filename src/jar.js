@@ -1,5 +1,6 @@
 import Matter from 'matter-js';
 import { isDusty } from './store.js';
+import { VESSELS } from './vessels.js';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
@@ -142,6 +143,21 @@ const INNER = outline({
   neckY: S.neckY,
 });
 
+// The glass jar is the one with a cork; jar.js draws it itself.
+const JAR = {
+  id: 'jar',
+  name: 'Glass jar',
+  hw: S.hw,
+  lipTop: S.lipTop,
+  entryY: S.neckY + 16,
+  lid: true,
+  outer: OUTER,
+  inner: INNER,
+  spawnX: 80,
+};
+export const CONTAINERS = [JAR, ...VESSELS];
+const byId = (id) => CONTAINERS.find((v) => v.id === id) ?? JAR;
+
 export class JarScene {
   constructor(
     canvas,
@@ -158,6 +174,7 @@ export class JarScene {
     this.agitation = 0;
     this.calmFor = 0;
 
+    this.v = JAR;
     this.outerPath = toPath(OUTER);
     this.innerPath = toPath(INNER);
 
@@ -205,9 +222,10 @@ export class JarScene {
   buildWalls() {
     const T = 60;
     const walls = [];
-    for (let i = 0; i < INNER.length; i++) {
-      const a = INNER[i];
-      const b = INNER[(i + 1) % INNER.length];
+    const inner = this.v.inner;
+    for (let i = 0; i < inner.length; i++) {
+      const a = inner[i];
+      const b = inner[(i + 1) % inner.length];
       const dx = b.x - a.x, dy = b.y - a.y;
       const len = Math.hypot(dx, dy);
       if (len < 0.01) continue;
@@ -223,6 +241,43 @@ export class JarScene {
       );
     }
     Composite.add(this.engine.world, walls);
+    this.walls = walls;
+  }
+
+  // Another container: new walls, and the notes poured back in and settled.
+  setVessel(id) {
+    const v = byId(id);
+    if (v === this.v) return;
+    this.v = v;
+    if (v === JAR) {
+      this.outerPath = toPath(OUTER);
+      this.innerPath = toPath(INNER);
+    } else {
+      this.outerPath = v.outerPath;
+      this.innerPath = v.innerPath;
+    }
+    Composite.remove(this.engine.world, this.walls);
+    this.buildWalls();
+    this.cork = { y: 0, a: 0 };
+    const kept = this.papers.map((b) => b.paper);
+    for (const b of this.papers) Composite.remove(this.engine.world, b);
+    this.papers = [];
+    for (const p of kept) this.pour(p);
+    for (let i = 0; i < 360; i++) this.physicsStep(true);
+  }
+
+  // A note body at a random spot inside the container.
+  pour(p) {
+    const body = this.addPaperBody(
+      (Math.random() - 0.5) * 2 * this.v.spawnX,
+      -40 + Math.random() * 150,
+      p.w,
+      p.h,
+      Math.random() * Math.PI,
+      p
+    );
+    Object.assign(body.paper, { fold: p.fold, flip: p.flip, ink: p.ink });
+    return body;
   }
 
   // One body per open idea. Bodies whose idea is gone are removed.
@@ -236,7 +291,7 @@ export class JarScene {
       if (have.has(idea.id)) continue;
       const w = 54 + Math.random() * 12;
       const h = 20 + Math.random() * 5;
-      this.addPaperBody((Math.random() - 0.5) * 160, -40 + Math.random() * 150, w, h, Math.random() * Math.PI, {
+      this.addPaperBody((Math.random() - 0.5) * 2 * this.v.spawnX, -40 + Math.random() * 150, w, h, Math.random() * Math.PI, {
         ...idea,
         color: paperColor(idea),
       });
@@ -330,7 +385,7 @@ export class JarScene {
       if (this.busy) return;
       const local = this.toJarLocal(e.clientX, e.clientY);
       const inside =
-        Math.abs(local.x) < S.hw + 18 && local.y > S.lipTop - 44 && local.y < S.bottom + 18;
+        Math.abs(local.x) < this.v.hw + 18 && local.y > Math.min(this.v.lipTop, -60) - 44 && local.y < S.bottom + 18;
       if (!inside) return;
       // Stops the browser from starting a text selection while the jar is held.
       e.preventDefault();
@@ -451,7 +506,7 @@ export class JarScene {
   async foldAway(slip) {
     if (this.reduced) {
       await this.tween(150, (t) => (slip.alpha = 1 - t));
-      Object.assign(slip, { f1: 1, f2: 1, s: 1, x: 0, y: S.neckY + 16, a: 0, front: false, lift: 0 });
+      Object.assign(slip, { f1: 1, f2: 1, s: 1, x: 0, y: this.v.entryY, a: 0, front: false, lift: 0 });
       await this.tween(150, (t) => (slip.alpha = t));
       this.landSlip(slip, 2);
       return;
@@ -472,7 +527,8 @@ export class JarScene {
 
     // Carry it up into the gap under the lifted cork, with a slight swing.
     const x0 = slip.x, y0 = slip.y, a0 = slip.a;
-    const yTop = S.lipTop - 16;
+    // Open containers: up above the invisible ceiling, then down past it.
+    const yTop = Math.min(this.v.lipTop - 16, this.v.entryY - 30);
     await this.tween(380, (t) => {
       slip.x = lerp(x0, 0, t);
       slip.y = lerp(y0, yTop, t);
@@ -485,14 +541,14 @@ export class JarScene {
   // Gravity takes it: accelerate down through the neck, then hand off to physics.
   async fallIn(slip) {
     const y0 = slip.y, a0 = slip.a;
-    const y1 = S.neckY + 16;
+    const y1 = this.v.entryY;
     const a1 = (Math.random() - 0.5) * 0.6;
     const T = 240;
     await this.tween(T, (t) => {
       slip.y = lerp(y0, y1, t);
       slip.a = lerp(a0, a1, t);
       slip.lift = lerp(0.7, 0, t);
-      slip.front = slip.y < S.lipTop - 14;
+      slip.front = slip.y < this.v.lipTop - 14;
     }, ease.in);
     // End speed of a cubic ease-in is 3 × average speed. Matter wants units per 16.7 ms.
     const vy = ((3 * (y1 - y0)) / T) * 16.67;
@@ -543,13 +599,13 @@ export class JarScene {
 
     // Drawn out of the pile and up through the neck.
     const x0 = slip.x, y0 = slip.y;
-    const yOut = S.lipTop - 18;
+    const yOut = Math.min(this.v.lipTop - 18, PRESENT_Y + 30);
     await this.tween(560, (t) => {
       slip.x = lerp(x0, 0, ease.out(Math.min(1, t * 1.6)));
       slip.y = lerp(y0, yOut, ease.inOut(t));
       slip.a = lerp(a, 0, ease.out(t));
       slip.lift = t * 0.6;
-      if (slip.y < S.lipTop - 14) slip.front = true;
+      if (slip.y < this.v.lipTop - 14) slip.front = true;
     }, ease.linear);
 
     this.closeCork();
@@ -666,6 +722,7 @@ export class JarScene {
   /* ---------- cork ---------- */
 
   liftCork() {
+    if (!this.v.lid) return Promise.resolve();
     this.emit('lift');
     if (this.reduced) return Promise.resolve();
     return this.tween(260, (t) => {
@@ -675,6 +732,7 @@ export class JarScene {
   }
 
   async closeCork() {
+    if (!this.v.lid) return;
     if (!this.reduced) {
       const y0 = this.cork.y, a0 = this.cork.a;
       await this.tween(260, (t) => {
@@ -819,7 +877,7 @@ export class JarScene {
       const rv = (a.velocity.x - b.velocity.x) * n.x + (a.velocity.y - b.velocity.y) * n.y;
       const speed = Math.abs(rv);
       if (speed < 1.1) continue;
-      const onGlass = a.isStatic || b.isStatic;
+      const onGlass = (a.isStatic || b.isStatic) && !this.v.soft; // cardboard and wood don't clink
       this.onCollide(speed, onGlass);
 
       // Papers knocking the glass push back on the jar, very slightly.
@@ -1015,7 +1073,7 @@ export class JarScene {
       ctx.save();
       ctx.translate(this.cx + j.x * sc, floorY);
       ctx.scale(1, 0.08);
-      const cr = (S.hw + 4) * sc;
+      const cr = (this.v.hw + 4) * sc;
       const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, cr);
       cg.addColorStop(0, `rgba(31,36,33,${0.2 * contact})`);
       cg.addColorStop(0.6, `rgba(31,36,33,${0.09 * contact})`);
@@ -1033,11 +1091,14 @@ export class JarScene {
     ctx.scale(sc, sc);
 
     const sheet = this.slip || this.revealed;
-    this.drawBackGlass(ctx);
+    const v = this.v;
+    if (v === JAR) this.drawBackGlass(ctx);
+    else v.drawBack(ctx);
     this.drawPapers(ctx);
-    this.drawCork(ctx);
+    if (v === JAR) this.drawCork(ctx);
     if (sheet && !sheet.front) this.drawSlip(ctx, sheet);
-    this.drawFrontGlass(ctx);
+    if (v === JAR) this.drawFrontGlass(ctx);
+    else v.drawFront(ctx);
     if (sheet && sheet.front) this.drawSlip(ctx, sheet);
 
     ctx.restore();
@@ -1407,4 +1468,42 @@ export class JarScene {
   destroy() {
     this.running = false;
   }
+}
+
+// A still picture of a container with a few notes in it, for the picker.
+export function drawContainerPreview(canvas, id) {
+  const v = byId(id);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const r = canvas.getBoundingClientRect();
+  canvas.width = Math.round(r.width * dpr);
+  canvas.height = Math.round(r.height * dpr);
+  const ctx = canvas.getContext('2d');
+  const top = -200, bottom = 160, span = 320;
+  const k = Math.min(r.width / span, r.height / (bottom - top));
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, (r.width / 2) * dpr, (r.height / 2 - ((bottom + top) / 2) * k) * dpr);
+  const fake = { outerPath: toPath(OUTER), innerPath: toPath(INNER), cork: { y: 0, a: 0 }, corkPattern: JarScene.prototype.makeCorkPattern.call({ ctx }) };
+  if (v === JAR) JarScene.prototype.drawBackGlass.call(fake, ctx);
+  else v.drawBack(ctx);
+  const notes = [
+    ['#FFE27A', -34, 112, 0.18],
+    ['#A9D8F5', 26, 116, -0.12],
+    ['#FFB3C1', -6, 92, 0.42],
+    ['#FFC48A', 30, 86, -0.5],
+    ['#FFE27A', -30, 74, -0.2],
+  ];
+  ctx.shadowColor = 'rgba(31,36,33,0.2)';
+  ctx.shadowBlur = 2 * dpr * k;
+  for (const [c, x, y, a] of notes) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.fillStyle = c;
+    ctx.fillRect(-30, -11, 60, 22);
+    ctx.restore();
+  }
+  ctx.shadowColor = 'transparent';
+  if (v === JAR) {
+    JarScene.prototype.drawCork.call(fake, ctx);
+    JarScene.prototype.drawFrontGlass.call(fake, ctx);
+  } else v.drawFront(ctx);
 }

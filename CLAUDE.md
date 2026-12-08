@@ -9,7 +9,8 @@ See `references/` for mood. Don't copy layouts.
 - Generous whitespace, large centred two-tone headline (grey + dark) close to the jar, pill buttons
 - No brand label. One small floating frosted nav pill, centred at the top: a Jar | Wall segmented switch (dark sliding thumb, Wall shows a count badge), then Search, Backup and Mute icons
 - The home screen fits a 390x844 phone (and 320px wide) without scrolling
-- Only the jar, the shelf and the notes look realistic. The rest of the UI stays flat and minimal
+- The notes can live in another container instead of the jar: a small round button at the right end of the shelf opens "Where do your notes go?" with six drawn previews: Glass jar (default, the only one with a cork), Fishbowl, Pencil cup, Glass mug, Cardboard box, Wooden crate (`src/vessels.js`; remembered in localStorage `shook:vessel`). All share the jar's frame and physics; open ones have an invisible ceiling so notes never fly out, cardboard and wood make no glass clink. The app's words still say "jar"
+- Only the jar (or the chosen container), the shelf and the notes look realistic. The rest of the UI stays flat and minimal
 
 ## Notes (papers)
 - Post-it style sticky notes, slightly curled at a corner, varied sizes, soft contact shadow, subtle paper grain
