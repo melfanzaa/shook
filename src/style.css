@@ -295,7 +295,7 @@ button {
 }
 
 .count {
-  margin: 4px 0 0;
+  margin: 12px 0 0;
   text-align: center;
   color: var(--ink-2);
   font-size: 0.9375rem;
@@ -306,8 +306,8 @@ button {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 12px;
+  margin-top: 20px;
 }
 /* Two pills side by side share the width evenly. */
 .actions .pill {
@@ -347,7 +347,7 @@ button {
 }
 
 .hint {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   text-align: center;
   font-size: 0.8125rem;
   color: var(--ink-2);
@@ -1513,7 +1513,7 @@ dialog::backdrop {
 .jar-filter {
   display: flex;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   margin: 6px 0 0;
   padding: 0;
   border: 0;
@@ -1711,4 +1711,18 @@ dialog::backdrop {
 }
 .search-item .done-text {
   overflow-wrap: anywhere;
+}
+
+/* At 320px the five filter chips need a little less air to stay centred. */
+@media (max-width: 359px) {
+  .jar-filter {
+    gap: 2px;
+    margin-inline: -12px;
+  }
+  .jf span {
+    padding: 0 8px 0 7px;
+  }
+  .jf-all span {
+    padding-left: 8px;
+  }
 }
