@@ -57,7 +57,8 @@
           <span class="muted">On the wall,</span><br /><span id="wallCount">nothing yet.</span>
         </h2>
         <p class="wall-empty" id="wallEmpty">Finish a brief, then put it on the wall. It stays here until you post it.</p>
-        <ul class="wall-grid" id="wallGrid" aria-label="Planned posts"></ul>
+        <div class="week" id="week" aria-label="This week"></div>
+        <div class="wall-days" id="wallDays"></div>
         <div class="wall-actions">
           <button class="pill" id="toJar" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" /></svg>
@@ -206,6 +207,10 @@
           <div class="chips" id="chipsCta" role="group" aria-label="CTA starters"></div>
         </div>
 
+        <div class="brief-when" role="group" aria-labelledby="whenLabel">
+          <p class="brief-label" id="whenLabel">Post on</p>
+          <div class="chips day-chips" id="dayChips"></div>
+        </div>
         <p class="brief-saved" id="briefSaved" aria-live="polite"></p>
         <div class="brief-actions">
           <button class="pill primary" type="button" id="toWall">Put on the wall</button>

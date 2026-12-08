@@ -326,7 +326,7 @@ const room = $('room');
 const wallEl = $('wall');
 const home = $('home');
 const wallBtn = $('wallBtn');
-const wallGrid = $('wallGrid');
+const wallDays = $('wallDays');
 const jarTab = $('jarTab');
 const seg = $('seg');
 let atWall = false;
@@ -360,12 +360,105 @@ function wallNote(idea) {
   return li;
 }
 
+/* Days: a planned post carries a local date ("2026-12-08") or none (someday). */
+
+const dayKey = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fromKey = (k) => {
+  const [y, m, d] = k.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+// Today and the six days after it.
+function nextDays() {
+  const now = new Date();
+  return Array.from({ length: 7 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
+}
+const weekday = (d) => d.toLocaleDateString('en', { weekday: 'short' });
+function dayName(key) {
+  const days = nextDays().map(dayKey);
+  if (key === days[0]) return 'Today';
+  if (key === days[1]) return 'Tomorrow';
+  const d = fromKey(key);
+  return `${weekday(d)} ${d.getDate()}`;
+}
+const dayLong = (key) => fromKey(key).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'short' });
+
+// Groups in reading order: anything overdue, the next seven days, later, someday.
+function wallGroups() {
+  const days = nextDays().map(dayKey);
+  const groups = [];
+  const add = (id, title, sub, list) => list.length && groups.push({ id, title, sub, list });
+  add('late', 'Still to post', 'From earlier days', pinned.filter((i) => i.planDate && i.planDate < days[0]));
+  for (const k of days) add(k, dayName(k), dayLong(k), pinned.filter((i) => i.planDate === k));
+  add('later', 'Later', '', pinned.filter((i) => i.planDate && i.planDate > days[6]));
+  add('someday', 'Someday', 'No day yet', pinned.filter((i) => !i.planDate));
+  return groups;
+}
+
+// A strip of the coming week; dots show what's planned on each day.
+function renderWeek() {
+  const week = $('week');
+  week.hidden = pinned.length === 0;
+  week.replaceChildren(
+    ...nextDays().map((d, i) => {
+      const k = dayKey(d);
+      const list = pinned.filter((p) => p.planDate === k);
+      const cell = document.createElement(list.length ? 'button' : 'div');
+      cell.className = `week-day${i === 0 ? ' today' : ''}`;
+      if (list.length) {
+        cell.type = 'button';
+        cell.setAttribute('aria-label', `${dayLong(k)}, ${list.length} ${plural.select(list.length) === 'one' ? 'post' : 'posts'}`);
+        cell.addEventListener('click', () =>
+          $(`day-${k}`)?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' })
+        );
+      } else cell.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.className = 'wd-name';
+      name.textContent = i === 0 ? 'Today' : weekday(d);
+      const num = document.createElement('span');
+      num.className = 'wd-num';
+      num.textContent = d.getDate();
+      const dots = document.createElement('span');
+      dots.className = 'wd-dots';
+      dots.append(
+        ...list.slice(0, 4).map((p) => {
+          const dot = document.createElement('i');
+          dot.style.background = COLORS[p.platform] ?? COLORS.X;
+          return dot;
+        })
+      );
+      cell.append(name, num, dots);
+      return cell;
+    })
+  );
+}
+
 function renderWall({ stuck } = {}) {
   const n = pinned.length;
   $('wallCount').textContent = n ? `${n} ${plural.select(n) === 'one' ? 'post' : 'posts'} planned.` : 'nothing yet.';
   $('wallEmpty').hidden = n > 0;
-  wallGrid.replaceChildren(...pinned.map(wallNote));
-  if (stuck) wallGrid.querySelector(`[data-id="${stuck}"]`)?.classList.add('stuck');
+  renderWeek();
+  wallDays.replaceChildren(
+    ...wallGroups().map((g) => {
+      const sec = document.createElement('section');
+      sec.className = `day-group${g.id === 'late' ? ' late' : ''}`;
+      sec.id = `day-${g.id}`;
+      const h = document.createElement('h3');
+      h.className = 'day-title';
+      h.textContent = g.title;
+      if (g.sub && g.sub !== g.title) {
+        const sub = document.createElement('span');
+        sub.textContent = g.id.includes('-') ? ` · ${g.sub.replace(/^\w+, /, '')}` : ` · ${g.sub}`;
+        h.append(sub);
+      }
+      const ul = document.createElement('ul');
+      ul.className = 'wall-grid';
+      ul.append(...g.list.map(wallNote));
+      sec.append(h, ul);
+      return sec;
+    })
+  );
+  if (stuck) wallDays.querySelector(`[data-id="${stuck}"]`)?.classList.add('stuck');
   const badge = $('wallBadge');
   badge.hidden = n === 0;
   badge.textContent = n;
@@ -707,6 +800,52 @@ function fillBrief(idea) {
   briefSaved.textContent = '';
   renderStamp({ animate: false });
   briefForm.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
+  briefDay = idea.planDate ?? null;
+  renderDayChips();
+}
+
+/* When to post: the next seven days, or someday. */
+
+const dayChips = $('dayChips');
+let briefDay = null;
+
+function renderDayChips() {
+  const keys = nextDays().map(dayKey);
+  const opts = keys.map((k) => [k, dayName(k)]);
+  // A day that has passed (or is far off) stays visible while it's chosen.
+  if (briefDay && !keys.includes(briefDay)) opts.unshift([briefDay, dayName(briefDay)]);
+  opts.push([null, 'Someday']);
+  dayChips.replaceChildren(
+    ...opts.map(([k, label]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip-btn day-chip';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(k === briefDay));
+      b.addEventListener('click', () => pickDay(k));
+      return b;
+    })
+  );
+}
+
+async function pickDay(k) {
+  if (k === briefDay) return;
+  briefDay = k;
+  renderDayChips();
+  dayChips.querySelector('[aria-pressed="true"]')?.focus();
+  if (briefSource !== 'wall' || !briefIdea) return;
+  // On the wall the change is saved and the note moves to its day right away.
+  try {
+    briefIdea = await updateIdea(briefIdea.id, { planDate: k });
+  } catch {
+    briefSaved.textContent = "Couldn't save the day.";
+    return;
+  }
+  pinned = pinned.map((i) => (i.id === briefIdea.id ? briefIdea : i));
+  renderWall();
+  wallNoteEl = wallDays.querySelector(`[data-id="${briefIdea.id}"]`);
+  wallNoteEl?.classList.add('away');
+  briefSaved.textContent = k ? `Planned for ${dayLong(k)}.` : 'Moved to someday.';
 }
 
 // Where the open brief came from: the note in front of the jar, or a note on the wall.
@@ -871,7 +1010,7 @@ $('toWall').addEventListener('click', async () => {
   clearTimeout(saveTimer);
   let idea;
   try {
-    idea = await updateIdea(id, { brief: readBrief(), onWall: true, wallAt: Date.now() });
+    idea = await updateIdea(id, { brief: readBrief(), onWall: true, wallAt: Date.now(), planDate: briefDay });
   } catch {
     briefSaved.textContent = "Couldn't pin it. Your draft is saved.";
     return;
@@ -884,8 +1023,10 @@ $('toWall').addEventListener('click', async () => {
   showHome();
   openWall();
   renderWall({ stuck: id });
+  // Land on the note's day, not just the top of the wall.
+  wallDays.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'center' });
   setTimeout(() => sound.seat(), reduced() ? 0 : 760);
-  say('Pinned to the wall as a planned post.');
+  say(`Pinned to the wall for ${idea.planDate ? dayLong(idea.planDate) : 'someday'}.`);
 });
 
 // Posted: the note comes off the wall and counts as done.
