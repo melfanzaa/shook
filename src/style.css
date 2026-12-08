@@ -181,7 +181,7 @@ body {
   color: var(--ink);
   font-size: 0.6875rem;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 1.6364;
   text-align: center;
   font-variant-numeric: tabular-nums;
   transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
@@ -858,6 +858,8 @@ dialog::backdrop {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: calc(env(safe-area-inset-top) + 96px) 20px 0;
+  /* Keeps a focused note clear of the nav, the sticky week and the bottom pill. */
+  scroll-padding-block: calc(env(safe-area-inset-top) + 244px) 96px;
   scrollbar-width: none;
 }
 .wall::-webkit-scrollbar {
@@ -974,6 +976,18 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   padding: 0 24px 0 20px;
+}
+.wall-actions .pill {
+  white-space: nowrap;
+}
+/* Narrow phones: both pills on one line, without their icons. */
+@media (max-width: 379px) {
+  .wall-actions .pill {
+    padding: 0 16px;
+  }
+  .wall-actions svg {
+    display: none;
+  }
 }
 .wall-actions svg {
   width: 18px;
@@ -1327,7 +1341,7 @@ dialog::backdrop {
   background: rgba(31, 36, 33, 0.07);
   font-size: 0.75rem;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 1.8333;
   font-variant-numeric: tabular-nums;
 }
 .done-sheet,
@@ -1752,6 +1766,10 @@ dialog::backdrop {
   transition-duration: 150ms;
   transition-timing-function: ease-out;
 }
+/* On the wall it sits above the "Back to the jar" pill instead of over it. */
+body:has(.room.at-wall) .toast {
+  bottom: calc(env(safe-area-inset-bottom) + 84px);
+}
 .toast.show {
   translate: -50% 0;
   opacity: 1;
@@ -1776,12 +1794,26 @@ dialog::backdrop {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.toast-undo:focus-visible {
+.toast-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+.toast-undo:focus-visible,
+.toast-close:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -4px;
 }
 @media (hover: hover) {
-  .toast-undo:hover {
+  .toast-undo:hover,
+  .toast-close:hover {
     background: rgba(255, 255, 255, 0.12);
   }
 }

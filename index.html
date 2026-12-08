@@ -31,7 +31,7 @@
         </button>
       </div>
       <span class="nav-sep" aria-hidden="true"></span>
-      <button class="nav-icon" id="searchBtn" type="button" aria-label="Search ideas" aria-keyshortcuts="/">
+      <button class="nav-icon" id="searchBtn" type="button" aria-label="Search ideas" aria-keyshortcuts="Meta+K Control+K">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="10.75" cy="10.75" r="5.75" />
           <path d="M15 15l4.5 4.5" />
@@ -142,7 +142,10 @@
     <!-- Undo, for a few seconds after something leaves where it was. -->
     <div class="toast" id="toast" hidden>
       <span id="toastText"></span>
-      <button class="toast-undo" id="toastUndo" type="button">Undo</button>
+      <button class="toast-undo" id="toastUndo" type="button" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
+      <button class="toast-close" id="toastClose" type="button" aria-label="Dismiss">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
     </div>
 
     <dialog class="sheet" id="addSheet" aria-labelledby="addTitle">

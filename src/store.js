@@ -12,8 +12,20 @@ function db() {
     req.onupgradeneeded = () => {
       req.result.createObjectStore(STORE, { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const d = req.result;
+      // Another tab wants to upgrade or delete the database: step aside, or
+      // its request (and every open after it) waits forever. Reopen on next use.
+      d.onversionchange = () => {
+        d.close();
+        dbPromise = null;
+      };
+      resolve(d);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
   });
   return dbPromise;
 }

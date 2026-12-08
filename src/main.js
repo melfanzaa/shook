@@ -103,40 +103,40 @@ const say = (msg) => {
   announce.textContent = '';
   requestAnimationFrame(() => (announce.textContent = msg));
 };
-/* Undo toast: one at a time, gone after a few seconds unless it's being
-   pointed at or focused. The action itself is already done and saved. */
+/* Undo toast: one at a time. It stays until it's dismissed or replaced by
+   the next one, so there's no rush to reach Undo. The action itself is
+   already done and saved. Cmd/Ctrl+Z also undoes it. */
 const toastEl = $('toast');
-let toastTimer = 0;
 let toastUndo = null;
 function toast(msg, undo) {
   $('toastText').textContent = msg;
   toastUndo = undo;
+  $('toastUndo').hidden = !undo;
   toastEl.hidden = false;
   requestAnimationFrame(() => toastEl.classList.add('show'));
-  armToast();
-}
-function armToast() {
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 6000);
 }
 function hideToast() {
-  clearTimeout(toastTimer);
   toastUndo = null;
   toastEl.classList.remove('show');
   setTimeout(() => toastEl.classList.contains('show') || (toastEl.hidden = true), 200);
 }
-toastEl.addEventListener('pointerenter', () => clearTimeout(toastTimer));
-toastEl.addEventListener('pointerleave', armToast);
-toastEl.addEventListener('focusin', () => clearTimeout(toastTimer));
-toastEl.addEventListener('focusout', armToast);
-$('toastUndo').addEventListener('click', async () => {
+async function runUndo() {
   const undo = toastUndo;
+  if (!undo) return;
   hideToast();
   try {
-    await undo?.();
+    await undo();
   } catch {
-    say("Couldn't undo.");
+    toast("Couldn't undo. Try again.", undo);
   }
+}
+$('toastUndo').addEventListener('click', runUndo);
+$('toastClose').addEventListener('click', hideToast);
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+  if (!toastUndo || e.target.closest?.('input, textarea, [contenteditable]')) return;
+  e.preventDefault();
+  runUndo();
 });
 
 // An idea comes back into the jar: it drops in if the jar is free.
@@ -176,7 +176,7 @@ async function init() {
     ideas = await openIdeas();
     pinned = await datedWall();
   } catch {
-    hint.textContent = "Ideas can't be saved in this browser.";
+    hint.textContent = "Can't save ideas here. Open Shook outside a private window.";
   }
   scene.setIdeas(ideas, { settle: true });
   renderCount();
@@ -1198,7 +1198,7 @@ $('restoreFile').addEventListener('change', async (e) => {
     const data = JSON.parse(await file.text());
     list = (Array.isArray(data) ? data : data.ideas ?? []).map(cleanIdea).filter(Boolean);
   } catch {
-    dataMessage("That file isn't a Shook backup.", true);
+    dataMessage("That file isn't a Shook backup. Choose a .json file saved from Shook.", true);
     return;
   }
   if (!list.length) {
@@ -1309,7 +1309,7 @@ async function saveDraft() {
     briefIdea = await updateIdea(briefIdea.id, { brief: readBrief() });
     if (!stamp.classList.contains('on')) briefSaved.textContent = 'Draft saved';
   } catch {
-    briefSaved.textContent = "Couldn't save the draft.";
+    briefSaved.textContent = "Couldn't save the draft. Keep typing to try again.";
   }
 }
 
@@ -1518,7 +1518,7 @@ async function pickDay(k) {
   try {
     briefIdea = await updateIdea(briefIdea.id, { planDate: k });
   } catch {
-    briefSaved.textContent = "Couldn't save the day.";
+    briefSaved.textContent = "Couldn't save the day. Pick it again.";
     return;
   }
   pinned = pinned.map((i) => (i.id === briefIdea.id ? briefIdea : i));
@@ -1658,7 +1658,7 @@ briefForm.addEventListener('submit', async (e) => {
   if (!briefIdea) return;
   const brief = readBrief();
   if (!(await copyText(briefMarkdown(briefIdea, brief)))) {
-    briefSaved.textContent = "Couldn't copy. Your draft is saved.";
+    briefSaved.textContent = "Couldn't copy. Your draft is saved, try again.";
     return;
   }
   if (briefSource === 'wall') {
@@ -1939,7 +1939,7 @@ $('saveImage').addEventListener('click', async () => {
   if (!briefIdea) return;
   const blob = await briefImage(briefIdea, readBrief());
   if (!blob) {
-    briefSaved.textContent = "Couldn't make the image.";
+    briefSaved.textContent = "Couldn't make the image. Try again.";
     return;
   }
   const slug = briefIdea.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'brief';
@@ -2027,7 +2027,7 @@ function doneBrief(idea) {
   copy.addEventListener('click', async () => {
     const ok = await copyText(briefMarkdown(idea, b));
     copy.textContent = ok ? 'Copied' : "Couldn't copy";
-    $('doneStatus').textContent = ok ? 'Brief copied as Markdown.' : "Couldn't copy.";
+    $('doneStatus').textContent = ok ? 'Brief copied as Markdown.' : "Couldn't copy. Try Copy brief again.";
     setTimeout(() => (copy.textContent = 'Copy brief'), 1600);
   });
   const again = document.createElement('button');
@@ -2646,10 +2646,10 @@ searchSheet.addEventListener('cancel', (e) => {
 searchSheet.addEventListener('click', (e) => {
   if (e.target === searchSheet) closeDialog(searchSheet);
 });
-// "/" opens search from anywhere that isn't a text field.
+// Cmd/Ctrl+K opens search when no sheet is open.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.target.closest?.('input, textarea, [contenteditable]') || document.querySelector('dialog[open]')) return;
+  if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+  if (document.querySelector('dialog[open]')) return;
   e.preventDefault();
   openSearch();
 });
