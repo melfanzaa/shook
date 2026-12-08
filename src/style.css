@@ -2245,16 +2245,21 @@ dialog::backdrop {
   right: 22px;
   bottom: 4px;
   z-index: 2;
-  width: 2.75rem;
-  height: 2.75rem;
-  display: grid;
-  place-items: center;
-  padding: 0;
+  height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* 2px less on the icon side, so it looks centred. */
+  padding: 0 14px 0 12px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--surface);
   box-shadow: var(--shadow-border);
-  color: var(--ink-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition-property: transform, color;
   transition-duration: 150ms;
@@ -2268,8 +2273,10 @@ dialog::backdrop {
   display: none;
 }
 .vessel-btn svg {
-  width: 20px;
-  height: 20px;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
@@ -2285,7 +2292,7 @@ dialog::backdrop {
 }
 @media (hover: hover) {
   .vessel-btn:hover {
-    color: var(--ink);
+    box-shadow: var(--shadow-border-hover);
   }
 }
 .vessel-list {

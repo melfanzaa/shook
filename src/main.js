@@ -220,6 +220,30 @@ function welcomeDone() {
   firstRun = false;
   localStorage.setItem(WELCOMED, '1');
 }
+/* After the walkthrough: one tip per visit about the shelf buttons, each
+   shown once, and skipped for a button you've already used. */
+const TIPS = 'shook:tipsSeen';
+const SHELF_TIPS = {
+  mix: 'Tip: Mix, bottom left, pulls two ideas out at once to combine into one post.',
+  room: 'Tip: Room, bottom right, changes the container and the wall.',
+};
+const tipsSeen = () => {
+  try {
+    return JSON.parse(localStorage.getItem(TIPS)) ?? [];
+  } catch {
+    return [];
+  }
+};
+const markTip = (id) => {
+  const seen = tipsSeen();
+  if (!seen.includes(id)) localStorage.setItem(TIPS, JSON.stringify([...seen, id]));
+};
+function showShelfTip() {
+  const id = Object.keys(SHELF_TIPS).find((k) => !tipsSeen().includes(k));
+  if (!id) return;
+  hint.textContent = SHELF_TIPS[id];
+  markTip(id);
+}
 const tipShake = () => `New here? ${isTouch ? 'Shake your phone or tap Shake' : 'Click Shake or drag the jar'}, and an idea comes out.`;
 
 // Fresh random examples on every visit, on top of your own ideas.
@@ -239,6 +263,7 @@ async function init() {
   setFocus(focus);
   document.fonts?.ready.then(showChosenChip); // chips widen once the font arrives
   if (firstRun && ideas.length) hint.textContent = tipShake();
+  else if (ideas.length) showShelfTip();
   if (location.hash === '#wall') setView(true, { instant: true });
   const shared = takeShared();
   if (shared) openIdeaSheet(null, { text: shared });
@@ -1480,6 +1505,7 @@ const drawPreviews = () => {
   for (const c of $('vesselList').querySelectorAll('canvas')) drawContainerPreview(c, c.previousElementSibling.value);
 };
 $('vesselBtn').addEventListener('click', async () => {
+  markTip('room');
   if (scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
   renderVessels();
   const wall = document.documentElement.dataset.wall || 'dots';
@@ -2429,6 +2455,7 @@ function dealMix() {
   say(`${pick[0].text}, and ${pick[1].text}.`);
 }
 $('mixBtn').addEventListener('click', async () => {
+  markTip('mix');
   if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
   if (scene.matching().length < 2) {
     hint.textContent = focus ? `Mixing needs two ${focusLabel()} ideas in the jar.` : 'Mixing needs two ideas in the jar.';
