@@ -41,9 +41,9 @@ export class PaperSound {
   }
 
   // Filtered noise burst: the building block of every paper sound.
-  noise({ freq, q = 0.8, attack = 0.003, decay = 0.05, peak = 0.03, hp = 500 }) {
+  noise({ freq, q = 0.8, attack = 0.003, decay = 0.05, peak = 0.03, hp = 500, at = 0 }) {
     const ctx = this.ctx;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + at;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     const bp = ctx.createBiquadFilter();
@@ -61,9 +61,9 @@ export class PaperSound {
     src.start(now, Math.random() * 0.2, attack + decay + 0.02);
   }
 
-  tone({ freq, to = freq, decay = 0.06, peak = 0.02 }) {
+  tone({ freq, to = freq, decay = 0.06, peak = 0.02, at = 0 }) {
     const ctx = this.ctx;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + at;
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
@@ -95,6 +95,15 @@ export class PaperSound {
     if (!this.ready()) return;
     this.tone({ freq: 170, to: 140, decay: 0.08, peak: 0.04 });
     this.noise({ freq: 700, q: 1, attack: 0.002, decay: 0.035, peak: 0.025, hp: 250 });
+  }
+
+  // A small wall switch: press click, release clack, and a faint tone that
+  // falls when the room goes dark and rises when it gets light.
+  lightSwitch(dark) {
+    if (!this.ready()) return;
+    this.noise({ freq: 2600, q: 1.4, attack: 0.001, decay: 0.018, peak: 0.035, hp: 1400 });
+    this.noise({ freq: 1500, q: 1.1, attack: 0.001, decay: 0.026, peak: 0.022, hp: 700, at: 0.045 });
+    this.tone(dark ? { freq: 540, to: 380, decay: 0.16, peak: 0.01, at: 0.05 } : { freq: 380, to: 560, decay: 0.16, peak: 0.01, at: 0.05 });
   }
 
   hit(speed, onGlass) {

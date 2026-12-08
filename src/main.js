@@ -63,6 +63,7 @@ $('themeBtn').addEventListener('click', () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   localStorage.setItem(THEME, dark === systemDark.matches ? 'auto' : dark ? 'dark' : 'light');
   applyTheme();
+  sound.lightSwitch(dark);
   say(dark ? 'Dark room.' : 'Light room.');
 });
 applyTheme();
