@@ -43,7 +43,19 @@ let pinned = []; // planned posts on the wall, newest first
 const plural = new Intl.PluralRules('en');
 const countText = (n) =>
   n === 0 ? 'The jar is empty' : `${n} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} in the jar`;
-const renderCount = () => (countEl.textContent = countText(ideas.length));
+// The platform the jar is focused on ('' = all), remembered between visits.
+const FOCUS = 'shook:focus';
+let focus = localStorage.getItem(FOCUS) ?? '';
+function renderCount() {
+  if (!focus) {
+    countEl.textContent = countText(ideas.length);
+    return;
+  }
+  const n = ideas.filter((i) => i.platform === focus).length;
+  countEl.textContent = n
+    ? `${n} ${focus} ${plural.select(n) === 'one' ? 'idea' : 'ideas'} of ${ideas.length}`
+    : `No ${focus} ideas in the jar`;
+}
 const say = (msg) => {
   // Clearing first makes a repeated message announce again.
   announce.textContent = '';
@@ -72,6 +84,24 @@ init();
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const pause = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 150) : ms));
+
+/* ---------- platform focus ---------- */
+
+const jarFilter = $('jarFilter');
+function setFocus(p) {
+  focus = p;
+  localStorage.setItem(FOCUS, p);
+  scene.setFocus(p);
+  jarFilter.querySelector(`input[value="${p}"]`).checked = true;
+  renderCount();
+}
+jarFilter.addEventListener('change', (e) => {
+  setFocus(e.target.value);
+  if (!scene.revealed) showHome();
+  say(focus ? `Only ${focus} ideas come out. ${countEl.textContent}.` : `All ideas. ${countEl.textContent}.`);
+});
+if (!['', 'X', 'Threads', 'Instagram', 'TikTok'].includes(focus)) focus = '';
+setFocus(focus);
 
 /* ---------- states: home or a note in front of the jar ---------- */
 
@@ -110,8 +140,8 @@ function showReveal() {
 
 async function revealOne() {
   if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
-  if (!scene.papers.length) {
-    hint.textContent = 'The jar is empty. Add an idea first.';
+  if (!scene.matching().length) {
+    hint.textContent = focus ? `No ${focus} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
     return;
   }
   const slip = await scene.reveal();
@@ -122,8 +152,8 @@ async function revealOne() {
 }
 
 $('shake').addEventListener('click', () => {
-  if (!scene.papers.length) {
-    hint.textContent = 'The jar is empty. Add an idea first.';
+  if (!scene.matching().length) {
+    hint.textContent = focus ? `No ${focus} ideas in the jar. Add one, or pick All.` : 'The jar is empty. Add an idea first.';
     return;
   }
   scene.shake();
@@ -681,14 +711,7 @@ $('backupBtn').addEventListener('click', async () => {
       return;
     }
     const file = JSON.stringify({ app: 'shook', version: 1, exportedAt: new Date().toISOString(), ideas: list }, null, 2);
-    const url = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `shook-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile(`shook-backup-${new Date().toISOString().slice(0, 10)}.json`, file, 'application/json');
     localStorage.setItem(LAST_BACKUP, String(Date.now()));
     renderDataMeta();
     dataMessage(`Saved ${list.length} ${plural.select(list.length) === 'one' ? 'idea' : 'ideas'} to a file.`);
@@ -766,6 +789,45 @@ function fitField(el) {
 }
 const fitFields = () => allFields().forEach(fitField);
 
+/* Length per platform: characters for written posts, seconds for TikTok. */
+
+const WORDS_PER_SECOND = 2.5;
+const limitEls = new Map();
+for (const el of allFields()) {
+  const c = document.createElement('span');
+  c.className = 'limit';
+  c.id = `${el.id}Limit`;
+  el.after(c);
+  el.setAttribute('aria-describedby', c.id);
+  limitEls.set(el, c);
+}
+const fieldKind = (el) => (el === fields.hook ? 'hook' : el === fields.cta ? 'cta' : 'point');
+
+function renderLimit(el) {
+  const c = limitEls.get(el);
+  if (!c || !briefIdea) return;
+  const lim = formatFor(briefIdea.platform).limits;
+  const max = lim[fieldKind(el)];
+  const v = el.value.trim();
+  if (!v) {
+    c.textContent = '';
+    c.classList.remove('over');
+    return;
+  }
+  let used, text;
+  if (lim.unit === 'seconds') {
+    used = v.split(/\s+/).length / WORDS_PER_SECOND;
+    text = `about ${Math.max(1, Math.round(used))}s of ${max}s`;
+  } else {
+    used = [...v].length;
+    text = `${used}/${max}`;
+  }
+  const over = used > max;
+  c.classList.toggle('over', over);
+  c.textContent = over ? `${text} · too long` : text;
+}
+const renderLimits = () => allFields().forEach(renderLimit);
+
 const readBrief = () => ({
   hook: fields.hook.value.trim(),
   points: fields.points.map((f) => f.value.trim()),
@@ -799,7 +861,10 @@ async function saveDraft() {
 }
 
 function onBriefInput(target) {
-  if (target?.classList.contains('hand')) fitField(target);
+  if (target?.classList.contains('hand')) {
+    fitField(target);
+    renderLimit(target);
+  }
   briefSaved.textContent = '';
   renderStamp();
   clearTimeout(saveTimer);
@@ -896,6 +961,7 @@ function fillBrief(idea) {
   // New pins default to today.
   briefDay = idea.planDate ?? dayKey(new Date());
   renderDayChips();
+  renderLimits();
 }
 
 /* When to post: one of the next seven days. */
@@ -1146,6 +1212,89 @@ $('posted').addEventListener('click', async () => {
   say(`Marked as posted. Taken off the wall.${weekText}`);
   const empty = $('wallEmpty');
   if (!pinned.length) empty.textContent = `Posted.${weekText} Finish another brief to plan the next one.`;
+});
+
+/* ---------- Add to calendar: an .ics file, no server ---------- */
+
+// iCalendar text: escape \ ; , and newlines, fold lines at 75 octets.
+const icsText = (t) => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+function icsFold(line) {
+  const bytes = new TextEncoder().encode(line);
+  if (bytes.length <= 75) return line;
+  const out = [];
+  let cur = '';
+  let len = 0;
+  for (const ch of line) {
+    const n = new TextEncoder().encode(ch).length;
+    if (len + n > (out.length ? 74 : 75)) {
+      out.push(cur);
+      cur = '';
+      len = 0;
+    }
+    cur += ch;
+    len += n;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+
+// An all-day event on the planned day, with a reminder at 9:00.
+function briefIcs(idea, day, b) {
+  const ymd = day.replaceAll('-', '');
+  const next = fromKey(day);
+  next.setDate(next.getDate() + 1);
+  const f = formatFor(idea.platform);
+  const lines = [`${idea.platform} · ${f.name}`];
+  if (b.hook) lines.push('', `Hook: ${b.hook}`);
+  const pts = b.points.filter(Boolean);
+  if (pts.length) lines.push('', 'Key points:', ...pts.map((p, i) => `${i + 1}. ${p}`));
+  if (b.cta) lines.push('', `CTA: ${b.cta}`);
+  lines.push('', `Open Shook: ${location.origin}/#wall`);
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Shook//Planned posts//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${idea.id}@shook`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${ymd}`,
+    `DTEND;VALUE=DATE:${dayKey(next).replaceAll('-', '')}`,
+    `SUMMARY:${icsText(`Post on ${idea.platform}: ${idea.text}`)}`,
+    `DESCRIPTION:${icsText(lines.join('\n'))}`,
+    `URL:${location.origin}/#wall`,
+    'TRANSP:TRANSPARENT',
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${icsText(`Post today: ${idea.text}`)}`,
+    'TRIGGER:PT9H',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ]
+    .map(icsFold)
+    .join('\r\n');
+}
+
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('toCalendar').addEventListener('click', () => {
+  if (!briefIdea) return;
+  const day = briefDay ?? dayKey(new Date());
+  const slug = briefIdea.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'post';
+  saveFile(`shook-${day}-${slug}.ics`, briefIcs(briefIdea, day, readBrief()), 'text/calendar');
+  briefSaved.textContent = `Calendar event for ${dayLong(day)}, reminder at 9:00. Open the file to add it.`;
 });
 
 /* ---------- Posted: everything finished, by week ---------- */

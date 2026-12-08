@@ -91,6 +91,15 @@
         </div>
       </section>
 
+      <!-- Which notes can come out of the jar: all, or one platform. -->
+      <fieldset class="jar-filter" id="jarFilter">
+        <legend class="sr-only">Shake out ideas for</legend>
+        <label class="jf jf-all"><input type="radio" name="jarFilter" value="" checked /><span>All</span></label>
+        <label class="jf" style="--note: #ffe27a"><input type="radio" name="jarFilter" value="X" /><span>X</span></label>
+        <label class="jf" style="--note: #ffb3c1"><input type="radio" name="jarFilter" value="Threads" /><span>Threads</span></label>
+        <label class="jf" style="--note: #ffc48a"><input type="radio" name="jarFilter" value="Instagram" /><span>Insta</span></label>
+        <label class="jf" style="--note: #a9d8f5"><input type="radio" name="jarFilter" value="TikTok" /><span>TikTok</span></label>
+      </fieldset>
       <p class="count" id="count">14 ideas in the jar</p>
 
       <div class="actions" id="homeActions">
@@ -231,7 +240,16 @@
         </div>
 
         <div class="brief-when" role="group" aria-labelledby="whenLabel">
-          <p class="brief-label" id="whenLabel">Post on</p>
+          <div class="brief-head">
+            <p class="brief-label" id="whenLabel">Post on</p>
+            <button class="note-btn" type="button" id="toCalendar">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="5.5" width="16" height="14" rx="2" />
+                <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+              </svg>
+              Add to calendar
+            </button>
+          </div>
           <div class="chips day-chips" id="dayChips"></div>
         </div>
         <p class="brief-saved" id="briefSaved" aria-live="polite"></p>

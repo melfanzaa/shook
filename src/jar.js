@@ -166,6 +166,7 @@ export class JarScene {
     this.tasks = [];
     this.slip = null; // the sheet being animated outside the physics world
     this.revealed = null; // the sheet currently shown in front of the jar
+    this.focus = ''; // a platform: only its notes come out; the rest fade back
     this.busy = false;
 
     this.engine = Engine.create({ enableSleeping: false });
@@ -500,12 +501,18 @@ export class JarScene {
   /* ---------- paper out: rise and unfold ---------- */
 
   async reveal() {
-    if (this.busy || this.revealed || !this.papers.length) return null;
+    if (this.busy || this.revealed || !this.matching().length) return null;
     this.busy = true;
     this.drag = null;
     this.shakeStart = -1;
 
-    const body = this.papers.splice(Math.floor(Math.random() * this.papers.length), 1)[0];
+    const pool = this.matching();
+    if (!pool.length) {
+      this.busy = false;
+      return null;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const body = this.papers.splice(this.papers.indexOf(pick), 1)[0];
     Composite.remove(this.engine.world, body);
     const p = body.paper;
     const slip = this.makeSlip({ id: p.id, text: p.text, platform: p.platform, color: p.color, W: p.w * 2, H: p.h * 2 });
@@ -594,6 +601,16 @@ export class JarScene {
       await this.tween(220, (t) => (sl.sx = t), ease.out);
     }
     this.busy = false;
+  }
+
+  // Notes that can come out: all of them, or only the focused platform's.
+  matching() {
+    return this.focus ? this.papers.filter((b) => b.paper.platform === this.focus) : this.papers;
+  }
+
+  setFocus(platform) {
+    this.focus = platform || '';
+    this.draw();
   }
 
   // The idea was edited: rewrite the presented note in place.
@@ -1086,6 +1103,8 @@ export class JarScene {
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0.8 * d * this.scale;
       ctx.save();
+      // Out of focus: faded, so the chosen platform's notes stand out.
+      if (this.focus && p.platform !== this.focus) ctx.globalAlpha = 0.28;
       ctx.translate(b.position.x, b.position.y);
       ctx.rotate(b.angle);
       ctx.drawImage(p.sprite, -p.w / 2 - p.pad, -p.h / 2 - p.pad, p.w + p.pad * 2, p.h + p.pad * 2);

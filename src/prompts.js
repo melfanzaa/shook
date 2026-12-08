@@ -4,6 +4,8 @@
 export const FORMATS = {
   X: {
     name: 'Thread',
+    // How long each field can be: X counts characters per post.
+    limits: { unit: 'chars', hook: 280, point: 280, cta: 280 },
     placeholders: {
       hook: 'First post: a bold claim that earns the click',
       points: ['Post 2: the setup', 'Post 3: the key insight', 'Post 4: an example or proof'],
@@ -31,6 +33,7 @@ export const FORMATS = {
   },
   Threads: {
     name: 'Short post',
+    limits: { unit: 'chars', hook: 500, point: 500, cta: 500 },
     placeholders: {
       hook: 'An opening line that sounds like you talking',
       points: ['The context, in one line', 'The point you want to make', 'A quick example'],
@@ -58,6 +61,8 @@ export const FORMATS = {
   },
   Instagram: {
     name: 'Carousel',
+    // Words on a slide: short enough to read at a glance.
+    limits: { unit: 'chars', hook: 80, point: 150, cta: 80 },
     placeholders: {
       hook: 'Slide 1: the promise, in about six words',
       points: ['Slides 2–3: the problem', 'Slides 4–5: the steps', 'Slide 6: the result'],
@@ -85,6 +90,8 @@ export const FORMATS = {
   },
   TikTok: {
     name: '30s script',
+    // Spoken: about 2.5 words a second. The hook has to land in 3 seconds.
+    limits: { unit: 'seconds', hook: 3, point: 8, cta: 4 },
     placeholders: {
       hook: '0–3s: the line that stops the scroll',
       points: ['3–10s: set it up', '10–20s: the main moment', '20–27s: the payoff'],
