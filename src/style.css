@@ -197,6 +197,7 @@ body {
   background: rgba(31, 36, 33, 0.1);
 }
 .nav-icon {
+  position: relative;
   width: 36px;
   height: 36px;
   display: grid;
@@ -1742,6 +1743,19 @@ dialog::backdrop {
   .jf-all span {
     padding-left: 8px;
   }
+}
+
+/* Backup due: a small dot on the Backup icon. */
+.nav-icon.due::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c25e14;
+  box-shadow: 0 0 0 2px #fff;
 }
 
 /* ---------- Undo toast ---------- */

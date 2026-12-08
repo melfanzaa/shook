@@ -187,6 +187,7 @@ async function init() {
   if (location.hash === '#wall') setView(true, { instant: true });
   const shared = takeShared();
   if (shared) openIdeaSheet(null, { text: shared });
+  checkBackup();
 }
 init();
 
@@ -767,6 +768,7 @@ addForm.addEventListener('submit', async (e) => {
     setError("Couldn't save. Try again.");
     return;
   }
+  keepStorage();
   await closeDialog(addSheet);
   $('add').focus();
   ideas.push(idea);
@@ -1266,11 +1268,45 @@ const dataSheet = $('dataSheet');
 const dataStatus = $('dataStatus');
 const LAST_BACKUP = 'shook:lastBackup';
 
+const BACKUP_DAYS = 14;
+let backupDue = false;
+
 function renderDataMeta() {
   const at = Number(localStorage.getItem(LAST_BACKUP));
-  $('dataMeta').textContent = at
-    ? `Last backup: ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+  const when = at
+    ? `Last backup: ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`
     : 'No backup yet.';
+  const nudge = at ? 'Ideas have changed since, so it’s a good time for a new one.' : 'It’s a good time to save one.';
+  $('dataMeta').textContent = backupDue ? `${when} ${nudge}` : when;
+}
+
+/* Ideas live only in this browser, which may clear them (Safari does after
+   7 days unused, unless Shook is on the home screen). Ask once per visit,
+   after the first idea you add, to keep them; browsers decide quietly or ask. */
+let storageAsked = false;
+async function keepStorage() {
+  if (storageAsked || !navigator.storage?.persist) return;
+  storageAsked = true;
+  try {
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {}
+}
+
+/* A quiet dot on the Backup icon: your own ideas changed since the last
+   backup (or since you started), and that was 14+ days ago. */
+async function checkBackup() {
+  let due = false;
+  try {
+    const yours = await exportIdeas();
+    const last = Number(localStorage.getItem(LAST_BACKUP)) || 0;
+    const stamp = (i) => Math.max(i.createdAt ?? 0, i.updatedAt ?? 0);
+    const changed = yours.filter((i) => stamp(i) > last);
+    const since = last || Math.min(...changed.map((i) => i.createdAt ?? Date.now()));
+    due = changed.length > 0 && Date.now() - since >= BACKUP_DAYS * 864e5;
+  } catch {}
+  backupDue = due;
+  $('dataBtn').classList.toggle('due', due);
+  $('dataBtn').setAttribute('aria-label', due ? 'Backup and restore, backup due' : 'Backup and restore');
 }
 
 $('dataBtn').addEventListener('click', async () => {
@@ -1305,7 +1341,9 @@ $('backupBtn').addEventListener('click', async () => {
     const file = JSON.stringify({ app: 'shook', version: 1, exportedAt: new Date().toISOString(), ideas: list }, null, 2);
     saveFile(`shook-backup-${new Date().toISOString().slice(0, 10)}.json`, file, 'application/json');
     localStorage.setItem(LAST_BACKUP, String(Date.now()));
+    await checkBackup();
     renderDataMeta();
+    keepStorage();
     dataMessage(`Saved ${list.length} ${plural.select(list.length) === 'one' ? 'idea' : 'ideas'} to a file.`);
   } catch {
     dataMessage("Couldn't save the backup. Try again.", true);
