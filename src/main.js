@@ -383,54 +383,132 @@ function dayName(key) {
 }
 const dayLong = (key) => fromKey(key).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'short' });
 
-// Groups in reading order: anything overdue, the next seven days, later, someday.
-function wallGroups() {
-  const days = nextDays().map(dayKey);
-  const groups = [];
-  const add = (id, title, sub, list) => list.length && groups.push({ id, title, sub, list });
-  add('late', 'Still to post', 'From earlier days', pinned.filter((i) => i.planDate && i.planDate < days[0]));
-  for (const k of days) add(k, dayName(k), dayLong(k), pinned.filter((i) => i.planDate === k));
-  add('later', 'Later', '', pinned.filter((i) => i.planDate && i.planDate > days[6]));
-  add('someday', 'Someday', 'No day yet', pinned.filter((i) => !i.planDate));
-  return groups;
+// The wall shows one day at a time, picked in the week strip. Overdue,
+// later and someday notes stay listed under it.
+let wallDay = null; // a day key from the strip; today when unset
+
+function currentDay() {
+  const keys = nextDays().map(dayKey);
+  if (!keys.includes(wallDay)) wallDay = keys[0];
+  return wallDay;
 }
 
-// A strip of the coming week; dots show what's planned on each day.
+function selectDay(k) {
+  const prev = currentDay();
+  if (k === prev) return;
+  wallDay = k;
+  renderWall();
+  // The day's notes slide in from the side you moved toward.
+  const dir = k > prev ? 1 : -1;
+  $('dayPanel')?.animate(
+    reduced()
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [
+          { opacity: 0, transform: `translateX(${12 * dir}px)` },
+          { opacity: 1, transform: 'none' },
+        ],
+    { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+  );
+}
+
+const postsText = (n) => (n ? `${n} ${plural.select(n) === 'one' ? 'post' : 'posts'}` : 'nothing planned');
+
+// A strip of the coming week. Dots show what's planned; the white card is
+// the day being shown.
 function renderWeek() {
   const week = $('week');
   week.hidden = pinned.length === 0;
-  week.replaceChildren(
-    ...nextDays().map((d, i) => {
-      const k = dayKey(d);
-      const list = pinned.filter((p) => p.planDate === k);
-      const cell = document.createElement(list.length ? 'button' : 'div');
-      cell.className = `week-day${i === 0 ? ' today' : ''}`;
-      if (list.length) {
-        cell.type = 'button';
-        cell.setAttribute('aria-label', `${dayLong(k)}, ${list.length} ${plural.select(list.length) === 'one' ? 'post' : 'posts'}`);
-        cell.addEventListener('click', () =>
-          $(`day-${k}`)?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' })
-        );
-      } else cell.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('span');
-      name.className = 'wd-name';
-      name.textContent = i === 0 ? 'Today' : weekday(d);
-      const num = document.createElement('span');
-      num.className = 'wd-num';
-      num.textContent = d.getDate();
-      const dots = document.createElement('span');
-      dots.className = 'wd-dots';
-      dots.append(
-        ...list.slice(0, 4).map((p) => {
-          const dot = document.createElement('i');
-          dot.style.background = COLORS[p.platform] ?? COLORS.X;
-          return dot;
-        })
-      );
-      cell.append(name, num, dots);
-      return cell;
-    })
-  );
+  const sel = currentDay();
+  const cells = nextDays().map((d, i) => {
+    const k = dayKey(d);
+    const list = pinned.filter((p) => p.planDate === k);
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'week-day';
+    cell.dataset.day = k;
+    cell.setAttribute('aria-pressed', String(k === sel));
+    cell.setAttribute('aria-label', `${i === 0 ? 'Today, ' : ''}${dayLong(k)}, ${postsText(list.length)}`);
+    cell.addEventListener('click', () => selectDay(k));
+    const name = document.createElement('span');
+    name.className = 'wd-name';
+    name.textContent = i === 0 ? 'Today' : weekday(d);
+    const num = document.createElement('span');
+    num.className = 'wd-num';
+    num.textContent = d.getDate();
+    const dots = document.createElement('span');
+    dots.className = 'wd-dots';
+    dots.append(
+      ...list.slice(0, 4).map((p) => {
+        const dot = document.createElement('i');
+        dot.style.background = COLORS[p.platform] ?? COLORS.X;
+        return dot;
+      })
+    );
+    cell.append(name, num, dots);
+    return cell;
+  });
+  // The thumb stays in place across renders, so its move can animate.
+  if (!week.querySelector('.week-thumb')) {
+    const thumb = document.createElement('span');
+    thumb.className = 'week-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    week.append(thumb);
+  }
+  week.querySelectorAll('.week-day').forEach((el) => el.remove());
+  week.append(...cells);
+  placeWeekThumb();
+}
+
+// The white card slides to the chosen day.
+function placeWeekThumb() {
+  const week = $('week');
+  const on = week.querySelector('[aria-pressed="true"]');
+  if (!on) return;
+  week.style.setProperty('--x', `${on.offsetLeft}px`);
+  week.style.setProperty('--w', `${on.offsetWidth}px`);
+}
+new ResizeObserver(placeWeekThumb).observe($('week'));
+
+function groupEl(id, title, sub, list, extraClass = '') {
+  const sec = document.createElement('section');
+  sec.className = `day-group ${extraClass}`.trim();
+  sec.id = `day-${id}`;
+  const h = document.createElement('h3');
+  h.className = 'day-title';
+  h.textContent = title;
+  if (sub) {
+    const span = document.createElement('span');
+    span.textContent = ` · ${sub}`;
+    h.append(span);
+  }
+  const ul = document.createElement('ul');
+  ul.className = 'wall-grid';
+  ul.append(...list.map(wallNote));
+  sec.append(h, ul);
+  return sec;
+}
+
+// Nothing on this day yet: an empty taped note, drawn in pencil.
+function emptyDay(k) {
+  const box = document.createElement('div');
+  box.className = 'day-empty';
+  box.innerHTML = `
+    <svg viewBox="0 0 120 110" aria-hidden="true">
+      <g transform="rotate(-4 60 58)">
+        <rect x="24" y="22" width="72" height="72" rx="3" class="de-note" />
+        <path d="M34 48h44M34 60h34M34 72h40" class="de-line" />
+        <path d="M80 94 q12 -2 16 -14" class="de-curl" />
+      </g>
+      <rect x="44" y="12" width="32" height="14" rx="1.5" transform="rotate(3 60 19)" class="de-tape" />
+    </svg>`;
+  const p = document.createElement('p');
+  p.className = 'de-title';
+  p.textContent = `Nothing planned for ${k === nextDays().map(dayKey)[0] ? 'today' : dayName(k) === 'Tomorrow' ? 'tomorrow' : dayName(k)}.`;
+  const hint = document.createElement('p');
+  hint.className = 'de-hint';
+  hint.textContent = 'Open any note and pick this day under “Post on”.';
+  box.append(p, hint);
+  return box;
 }
 
 function renderWall({ stuck } = {}) {
@@ -438,26 +516,24 @@ function renderWall({ stuck } = {}) {
   $('wallCount').textContent = n ? `${n} ${plural.select(n) === 'one' ? 'post' : 'posts'} planned.` : 'nothing yet.';
   $('wallEmpty').hidden = n > 0;
   renderWeek();
-  wallDays.replaceChildren(
-    ...wallGroups().map((g) => {
-      const sec = document.createElement('section');
-      sec.className = `day-group${g.id === 'late' ? ' late' : ''}`;
-      sec.id = `day-${g.id}`;
-      const h = document.createElement('h3');
-      h.className = 'day-title';
-      h.textContent = g.title;
-      if (g.sub && g.sub !== g.title) {
-        const sub = document.createElement('span');
-        sub.textContent = g.id.includes('-') ? ` · ${g.sub.replace(/^\w+, /, '')}` : ` · ${g.sub}`;
-        h.append(sub);
-      }
-      const ul = document.createElement('ul');
-      ul.className = 'wall-grid';
-      ul.append(...g.list.map(wallNote));
-      sec.append(h, ul);
-      return sec;
-    })
-  );
+  const days = nextDays().map(dayKey);
+  const sel = currentDay();
+  const parts = [];
+  if (n) {
+    const list = pinned.filter((i) => i.planDate === sel);
+    const sub = dayLong(sel).replace(/^\w+, /, '');
+    const panel = list.length ? groupEl('sel', dayName(sel), sub, list) : groupEl('sel', dayName(sel), sub, []);
+    panel.id = 'dayPanel';
+    if (!list.length) panel.querySelector('ul').replaceWith(emptyDay(sel));
+    parts.push(panel);
+  }
+  const late = pinned.filter((i) => i.planDate && i.planDate < days[0]);
+  const later = pinned.filter((i) => i.planDate && i.planDate > days[6]);
+  const someday = pinned.filter((i) => !i.planDate);
+  if (late.length) parts.push(groupEl('late', 'Still to post', 'from earlier days', late, 'late'));
+  if (later.length) parts.push(groupEl('later', 'Later', '', later));
+  if (someday.length) parts.push(groupEl('someday', 'Someday', 'no day yet', someday));
+  wallDays.replaceChildren(...parts);
   if (stuck) wallDays.querySelector(`[data-id="${stuck}"]`)?.classList.add('stuck');
   const badge = $('wallBadge');
   badge.hidden = n === 0;
@@ -842,6 +918,8 @@ async function pickDay(k) {
     return;
   }
   pinned = pinned.map((i) => (i.id === briefIdea.id ? briefIdea : i));
+  // Follow the note to its new day, so it's there when the card turns back.
+  if (k && nextDays().map(dayKey).includes(k)) wallDay = k;
   renderWall();
   wallNoteEl = wallDays.querySelector(`[data-id="${briefIdea.id}"]`);
   wallNoteEl?.classList.add('away');
@@ -1022,6 +1100,7 @@ $('toWall').addEventListener('click', async () => {
   renderCount();
   showHome();
   openWall();
+  if (idea.planDate) wallDay = idea.planDate;
   renderWall({ stuck: id });
   // Land on the note's day, not just the top of the wall.
   wallDays.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'center' });

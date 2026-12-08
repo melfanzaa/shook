@@ -1131,13 +1131,33 @@ dialog::backdrop {
 /* ---------- The week on the wall ---------- */
 
 .week {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
   max-width: 440px;
   margin: 26px auto 0;
 }
+/* The white card under the chosen day; it slides between days. */
+.week-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: var(--w, 0px);
+  translate: var(--x, 0px) 0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow-border);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .week-thumb {
+    transition: translate 300ms var(--ease-spring);
+  }
+}
 .week-day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1149,19 +1169,16 @@ dialog::backdrop {
   background: transparent;
   color: var(--ink);
   font: inherit;
-}
-button.week-day {
   cursor: pointer;
-  transition: background-color 150ms var(--ease-out);
-}
-.week-day.today {
-  background: rgba(255, 255, 255, 0.8);
-  box-shadow: var(--shadow-border);
+  transition: transform 150ms var(--ease-out);
 }
 .wd-name {
   font-size: 0.6875rem;
   font-weight: 500;
   color: var(--ink-2);
+}
+.week-day[aria-pressed='true'] .wd-name {
+  color: var(--ink);
 }
 .wd-num {
   font-size: 1.0625rem;
@@ -1180,17 +1197,65 @@ button.week-day {
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.12);
 }
-button.week-day:active {
+.week-day:active {
   transform: scale(0.96);
 }
-button.week-day:focus-visible {
+.week-day:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  button.week-day:not(.today):hover {
-    background: rgba(255, 255, 255, 0.6);
+  .week-day:not([aria-pressed='true']):hover .wd-num {
+    color: var(--ink-2);
   }
+}
+
+/* An empty day: a blank taped note, drawn in pencil. */
+.day-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 8px;
+  text-align: center;
+}
+.day-empty svg {
+  width: 120px;
+  height: 110px;
+  margin-bottom: 6px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.de-note {
+  fill: rgba(255, 255, 255, 0.55);
+  stroke: rgba(31, 36, 33, 0.28);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+.de-line {
+  stroke: rgba(31, 36, 33, 0.14);
+  stroke-width: 1.5;
+}
+.de-curl {
+  stroke: rgba(31, 36, 33, 0.2);
+  stroke-width: 1.5;
+}
+.de-tape {
+  fill: rgba(31, 36, 33, 0.06);
+  stroke: rgba(31, 36, 33, 0.12);
+  stroke-width: 1;
+}
+.de-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.de-hint {
+  max-width: 28ch;
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .wall-days {
