@@ -16,6 +16,18 @@
  */
 
 const BOTTOM = 150;
+
+/* Glass colours for the wall behind it. On the dark wall the white sheen is
+   dimmed (it would look milky) and the edges catch light instead of shade. */
+export const G = { dark: false, hi: 1 };
+export function setGlassDark(dark) {
+  G.dark = dark;
+  G.hi = dark ? 0.32 : 1;
+}
+export const W = (a) => `rgba(255,255,255,${a * (G.dark ? 0.55 : 1)})`; // highlights
+export const T = (rgb, a) => `rgba(${rgb},${a * G.hi})`; // tinted body and base
+export const E = (a) => (G.dark ? `rgba(200,222,212,${a * 0.45})` : `rgba(90,115,102,${a})`); // thick edges
+export const O = (a) => (G.dark ? `rgba(225,238,232,${Math.min(1, a * 1.4)})` : `rgba(55,72,63,${a})`); // outlines
 const CEIL = -150; // invisible lid for open containers
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -74,13 +86,13 @@ function bowlPts(R, cy, top, bottom) {
 
 function glassBack(ctx, path, hw) {
   const g = ctx.createLinearGradient(-hw, 0, hw, 0);
-  g.addColorStop(0, 'rgba(255,255,255,0.62)');
-  g.addColorStop(0.16, 'rgba(255,255,255,0.22)');
-  g.addColorStop(0.62, 'rgba(255,255,255,0.12)');
-  g.addColorStop(1, 'rgba(255,255,255,0.46)');
+  g.addColorStop(0, W(0.62));
+  g.addColorStop(0.16, W(0.22));
+  g.addColorStop(0.62, W(0.12));
+  g.addColorStop(1, W(0.46));
   ctx.fillStyle = g;
   ctx.fill(path);
-  ctx.fillStyle = 'rgba(206,222,214,0.16)';
+  ctx.fillStyle = T('206,222,214', 0.16);
   ctx.fill(path);
 }
 
@@ -91,26 +103,26 @@ function glassFront(ctx, v, { streaks = [], base = 14 } = {}) {
   ctx.clip(outerPath);
   // Thick base
   const bg = ctx.createLinearGradient(0, by - 4, 0, bottom);
-  bg.addColorStop(0, 'rgba(255,255,255,0)');
-  bg.addColorStop(0.35, 'rgba(214,228,220,0.45)');
-  bg.addColorStop(0.85, 'rgba(236,244,240,0.7)');
-  bg.addColorStop(1, 'rgba(160,180,170,0.4)');
+  bg.addColorStop(0, W(0));
+  bg.addColorStop(0.35, T('214,228,220', 0.45));
+  bg.addColorStop(0.85, T('236,244,240', 0.7));
+  bg.addColorStop(1, T('160,180,170', 0.4));
   ctx.fillStyle = bg;
   ctx.fillRect(-hw, by - 4, hw * 2, base + 6);
   // Darker where you look through more glass.
   const eg = ctx.createLinearGradient(-hw, 0, hw, 0);
-  eg.addColorStop(0, 'rgba(90,115,102,0.26)');
-  eg.addColorStop(0.07, 'rgba(90,115,102,0)');
-  eg.addColorStop(0.93, 'rgba(90,115,102,0)');
-  eg.addColorStop(1, 'rgba(90,115,102,0.3)');
+  eg.addColorStop(0, E(0.26));
+  eg.addColorStop(0.07, E(0));
+  eg.addColorStop(0.93, E(0));
+  eg.addColorStop(1, E(0.3));
   ctx.fillStyle = eg;
   ctx.fillRect(-hw, top, hw * 2, bottom - top);
   for (const [x, w, y0, y1, alpha] of streaks) {
     const sg = ctx.createLinearGradient(0, y0, 0, y1);
-    sg.addColorStop(0, 'rgba(255,255,255,0)');
-    sg.addColorStop(0.18, `rgba(255,255,255,${alpha})`);
-    sg.addColorStop(0.75, `rgba(255,255,255,${alpha * 0.8})`);
-    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    sg.addColorStop(0, W(0));
+    sg.addColorStop(0.18, W(alpha));
+    sg.addColorStop(0.75, W(alpha * 0.8));
+    sg.addColorStop(1, W(0));
     ctx.fillStyle = sg;
     roundRect(ctx, x, y0, w, y1 - y0, w / 2);
     ctx.fill();
@@ -119,14 +131,14 @@ function glassFront(ctx, v, { streaks = [], base = 14 } = {}) {
   // Base rim highlight
   ctx.beginPath();
   ctx.ellipse(0, by, v.footW, 7, 0, 0.15, Math.PI - 0.15);
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.strokeStyle = W(0.75);
   ctx.lineWidth = 1.2;
   ctx.stroke();
   // Glass thickness
-  ctx.strokeStyle = 'rgba(55,72,63,0.2)';
+  ctx.strokeStyle = O(0.2);
   ctx.lineWidth = 1.2;
   ctx.stroke(outerPath);
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.strokeStyle = W(0.45);
   ctx.lineWidth = 1;
   ctx.stroke(innerPath);
 }
@@ -136,26 +148,26 @@ function glassFront(ctx, v, { streaks = [], base = 14 } = {}) {
 function rimBack(ctx, y, rx, ry) {
   ctx.beginPath();
   ctx.ellipse(0, y, rx, ry, 0, Math.PI, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(60,80,70,0.16)';
+  ctx.strokeStyle = O(0.16);
   ctx.lineWidth = 1.2;
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.strokeStyle = W(0.5);
   ctx.lineWidth = 3;
   ctx.stroke();
 }
 function rimFront(ctx, y, rx, ry) {
   ctx.beginPath();
   ctx.ellipse(0, y, rx, ry, 0, 0, Math.PI);
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.strokeStyle = W(0.85);
   ctx.lineWidth = 3.5;
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(55,72,63,0.22)';
+  ctx.strokeStyle = O(0.22);
   ctx.lineWidth = 1;
   ctx.stroke();
   // A glint on the left of the rim.
   ctx.beginPath();
   ctx.ellipse(0, y, rx, ry, 0, Math.PI * 0.62, Math.PI * 0.86);
-  ctx.strokeStyle = 'rgba(255,255,255,1)';
+  ctx.strokeStyle = W(1);
   ctx.lineWidth = 2;
   ctx.stroke();
 }
@@ -179,7 +191,7 @@ const fishbowl = {
     // The far side of the floor, seen through the front.
     ctx.beginPath();
     ctx.ellipse(0, BOTTOM - BOWL.base, 52, 7, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillStyle = W(0.3);
     ctx.fill();
     rimBack(ctx, BOWL.top, this.mouth + 3, 8);
   },
@@ -194,7 +206,7 @@ const fishbowl = {
     // A long curved glint that follows the bowl.
     ctx.beginPath();
     ctx.arc(0, BOWL.cy, BOWL.R - 12, Math.PI * 0.78, Math.PI * 1.12);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.strokeStyle = W(0.75);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -252,6 +264,7 @@ const mug = {
   outer: cupPts(MUG.hw, MUG.top, BOTTOM, MUG.r),
   // Room above the rim, so a full mug heaps up instead of packing tight.
   inner: cupPts(MUG.hw - MUG.glass, CEIL, BOTTOM - MUG.base, MUG.r - 6),
+  innerShown: cupPts(MUG.hw - MUG.glass, MUG.top, BOTTOM - MUG.base, MUG.r - 6),
   spawnX: 60,
   handle() {
     // A D-shaped loop on the right, as a ring between two curves.
@@ -279,18 +292,18 @@ const mug = {
     });
     const h = (this._handle ??= this.handle());
     const g = ctx.createLinearGradient(MUG.hw, 0, MUG.hw + 46, 0);
-    g.addColorStop(0, 'rgba(255,255,255,0.35)');
-    g.addColorStop(0.5, 'rgba(214,228,220,0.55)');
-    g.addColorStop(1, 'rgba(160,180,170,0.4)');
+    g.addColorStop(0, W(0.35));
+    g.addColorStop(0.5, T('214,228,220', 0.55));
+    g.addColorStop(1, T('160,180,170', 0.4));
     ctx.fillStyle = g;
     ctx.fill(h);
-    ctx.strokeStyle = 'rgba(55,72,63,0.22)';
+    ctx.strokeStyle = O(0.22);
     ctx.lineWidth = 1.1;
     ctx.stroke(h);
     ctx.beginPath();
     ctx.moveTo(MUG.hw + 10, -48);
     ctx.bezierCurveTo(MUG.hw + 40, -44, MUG.hw + 42, 20, MUG.hw + 36, 40);
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.strokeStyle = W(0.8);
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -481,6 +494,6 @@ const crate = {
 export const VESSELS = [fishbowl, cup, mug, box, crate];
 for (const v of VESSELS) {
   v.outerPath = toPath(v.outer);
-  v.innerPath = toPath(v.inner);
+  v.innerPath = toPath(v.innerShown ?? v.inner); // drawn; the walls use v.inner
   v.footW ??= v.hw - 14;
 }

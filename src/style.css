@@ -1,10 +1,21 @@
 :root {
+  color-scheme: light;
   --bg: #f7f6f3;
+  --bg-rgb: 247 246 243;
+  /* Cards, inputs, sheets' pills: white on the light wall. */
+  --surface: #fff;
+  --surface-rgb: 255 255 255;
   --ink: #1f2421;
+  --ink-rgb: 31 36 33;
+  --ink-hover: #2c322e;
+  --danger: #b3261e;
+  --danger-rgb: 179 38 30;
+  --warn: #8a4b0f;
+  --due: #c25e14;
   /* Secondary text: 4.6:1 on --bg. Large headline grey only needs 3:1. */
   --ink-2: #6c716d;
   --ink-display-muted: #878c88;
-  --line: rgba(31, 36, 33, 0.09);
+  --line: rgb(var(--ink-rgb) / 0.09);
   /* Elevation: a 1px ring, a tight lift and a soft ambient layer. */
   --shadow-border:
     0px 0px 0px 1px oklch(0 0 0 / 0.06),
@@ -27,6 +38,61 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
   /* One view of the room: the wall, or the jar on its shelf. */
   --view: max(100dvh, 560px);
+}
+
+/* Dark: a warm, dim wall, not black. Paper, cardboard and wood keep
+   their own colours; only the room and its UI change. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1c1b19;
+  --bg-rgb: 28 27 25;
+  --surface: #292825;
+  --surface-rgb: 41 40 37;
+  --ink: #ecebe6;
+  --ink-rgb: 236 235 230;
+  --ink-hover: #ffffff;
+  /* 6.5:1 on --bg, 5.6:1 on --surface */
+  --ink-2: #a29f98;
+  --ink-display-muted: #75726c;
+  --danger: #ff8a80;
+  --danger-rgb: 255 138 128;
+  --warn: #e3a05a;
+  --due: #e58a3c;
+  --shadow-border:
+    0px 0px 0px 1px oklch(1 0 0 / 0.08),
+    0px 1px 2px -1px oklch(0 0 0 / 0.3),
+    0px 2px 4px 0px oklch(0 0 0 / 0.2);
+  --shadow-border-hover:
+    0px 0px 0px 1px oklch(1 0 0 / 0.12),
+    0px 1px 2px -1px oklch(0 0 0 / 0.34),
+    0px 2px 4px 0px oklch(0 0 0 / 0.24);
+  --shadow-primary:
+    inset 0px 1px 0px 0px oklch(1 0 0 / 0.2),
+    0px 1px 2px 0px oklch(0 0 0 / 0.3),
+    0px 4px 12px -2px oklch(0 0 0 / 0.36);
+}
+
+/* Paper stays paper: controls drawn on a sticky note keep the light tokens. */
+:root[data-theme='dark'] :is(.brief-card, .wall-note, .plan-note) {
+  color-scheme: light;
+  --bg: #f7f6f3;
+  --bg-rgb: 247 246 243;
+  --surface: #fff;
+  --surface-rgb: 255 255 255;
+  --ink: #1f2421;
+  --ink-rgb: 31 36 33;
+  --ink-hover: #2c322e;
+  --ink-2: #6c716d;
+  --danger: #b3261e;
+  --danger-rgb: 179 38 30;
+  --shadow-border:
+    0px 0px 0px 1px oklch(0 0 0 / 0.06),
+    0px 1px 2px -1px oklch(0 0 0 / 0.06),
+    0px 2px 4px 0px oklch(0 0 0 / 0.04);
+  --shadow-primary:
+    inset 0px 1px 0px 0px oklch(1 0 0 / 0.08),
+    0px 1px 2px 0px oklch(0 0 0 / 0.12),
+    0px 4px 12px -2px oklch(0 0 0 / 0.14);
 }
 
 /* Author display rules must never beat the hidden attribute. */
@@ -74,7 +140,7 @@ body {
   background-color: var(--bg);
   /* A fine grey dot grid over faint plaster grain: the same wall everywhere. */
   background-image:
-    radial-gradient(circle at center, rgba(31, 36, 33, 0.14) 0.9px, transparent 1.4px),
+    radial-gradient(circle at center, rgb(var(--ink-rgb) / 0.14) 0.9px, transparent 1.4px),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.32 0 0 0 0 0.28 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 22px 22px, 180px 180px;
   background-position: center top;
@@ -120,7 +186,7 @@ body {
   translate: -50% 0;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.78);
+  background: rgb(var(--surface-rgb) / 0.78);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
   backdrop-filter: blur(14px) saturate(1.4);
   box-shadow:
@@ -177,7 +243,7 @@ body {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: rgba(31, 36, 33, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
   color: var(--ink);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -187,14 +253,14 @@ body {
   transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
 }
 .seg-btn[aria-current='true'] .badge {
-  background: rgba(247, 246, 243, 0.18);
+  background: rgb(var(--bg-rgb) / 0.18);
   color: var(--bg);
 }
 .nav-sep {
   width: 1px;
   height: 18px;
   margin: 0 2px;
-  background: rgba(31, 36, 33, 0.1);
+  background: rgb(var(--ink-rgb) / 0.1);
 }
 .nav-icon {
   position: relative;
@@ -240,7 +306,7 @@ body {
     color: var(--ink);
   }
   .nav-icon:hover {
-    background: rgba(31, 36, 33, 0.06);
+    background: rgb(var(--ink-rgb) / 0.06);
   }
 }
 
@@ -326,7 +392,7 @@ button {
   border-radius: 999px;
   /* Transparent border keeps an edge in forced-colors mode, which drops shadows. */
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgb(var(--surface-rgb) / 0.72);
   box-shadow: var(--shadow-border);
   color: var(--ink);
   font: inherit;
@@ -356,14 +422,14 @@ button {
 
 @media (hover: hover) {
   .pill:hover {
-    background: #fff;
+    background: var(--surface);
     box-shadow: var(--shadow-border-hover);
   }
   .pill.primary:hover {
-    background: #2c322e;
+    background: var(--ink-hover);
   }
   .chip:hover span {
-    background: #fff;
+    background: var(--surface);
   }
 }
 
@@ -372,8 +438,12 @@ button {
 dialog {
   color: var(--ink);
 }
+/* Written out per theme: older browsers don't pass custom properties to ::backdrop. */
 dialog::backdrop {
   background: rgba(31, 36, 33, 0.18);
+}
+:root[data-theme='dark'] dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
 }
 
 .sheet {
@@ -400,7 +470,7 @@ dialog::backdrop {
   height: 4px;
   margin: 0 auto 14px;
   border-radius: 999px;
-  background: rgba(31, 36, 33, 0.14);
+  background: rgb(var(--ink-rgb) / 0.14);
 }
 .sheet-title {
   margin: 0 0 18px;
@@ -423,9 +493,9 @@ dialog::backdrop {
   min-height: 4.5rem;
   padding: 12px 14px;
   resize: none;
-  border: 1px solid rgba(31, 36, 33, 0.28);
+  border: 1px solid rgb(var(--ink-rgb) / 0.28);
   border-radius: 16px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   /* 16px or more stops iOS zooming into the field. */
@@ -437,7 +507,7 @@ dialog::backdrop {
   outline-offset: 1px;
 }
 .sheet textarea[aria-invalid='true'] {
-  border-color: #b3261e;
+  border-color: var(--danger);
 }
 .field-meta {
   display: flex;
@@ -451,7 +521,7 @@ dialog::backdrop {
   margin: 0;
 }
 .field-error {
-  color: #b3261e;
+  color: var(--danger);
 }
 .field-count {
   margin-left: auto !important;
@@ -489,7 +559,7 @@ dialog::backdrop {
   padding: 0 16px 0 12px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgb(var(--surface-rgb) / 0.72);
   box-shadow: var(--shadow-border);
   font-size: 0.9375rem;
   transition-property: background-color, box-shadow;
@@ -507,7 +577,7 @@ dialog::backdrop {
 }
 /* Selected: a dark ring and a heavier label, not colour alone. */
 .chip input:checked + span {
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 2px var(--ink);
   font-weight: 500;
 }
@@ -538,6 +608,9 @@ dialog::backdrop {
 }
 .brief::backdrop {
   background: rgba(247, 246, 243, 0.86);
+}
+:root[data-theme='dark'] .brief::backdrop {
+  background: rgba(28, 27, 25, 0.88);
 }
 .brief-card {
   max-height: calc(100dvh - 32px);
@@ -929,7 +1002,7 @@ dialog::backdrop {
   margin-left: -27px;
   rotate: var(--tape, -3deg);
   background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 0 1px rgba(31, 36, 33, 0.05), 0 1px 1px rgba(31, 36, 33, 0.06);
+  box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.05), 0 1px 1px rgb(var(--ink-rgb) / 0.06);
 }
 .wall-note .wn-text {
   display: -webkit-box;
@@ -1044,7 +1117,7 @@ dialog::backdrop {
   padding: 0;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
   color: var(--ink);
   cursor: pointer;
@@ -1103,17 +1176,17 @@ dialog::backdrop {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #b3261e;
+  color: var(--danger);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 500;
   cursor: pointer;
 }
 .danger-link.armed {
-  background: rgba(179, 38, 30, 0.08);
+  background: rgb(var(--danger-rgb) / 0.08);
 }
 .danger-link:focus-visible {
-  outline: 2px solid #b3261e;
+  outline: 2px solid var(--danger);
   outline-offset: 2px;
 }
 
@@ -1157,7 +1230,7 @@ dialog::backdrop {
   margin: 22px auto 0;
   padding: 4px;
   border-radius: 18px;
-  background: rgba(247, 246, 243, 0.82);
+  background: rgb(var(--bg-rgb) / 0.82);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
@@ -1170,7 +1243,7 @@ dialog::backdrop {
   width: var(--w, 0px);
   translate: var(--x, 0px) 0;
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
   pointer-events: none;
 }
@@ -1312,7 +1385,7 @@ dialog::backdrop {
   font-weight: 400;
 }
 .day-group.late .day-title {
-  color: #8a4b0f;
+  color: var(--warn);
 }
 
 /* Day chips on the brief: the chosen day is inked in. */
@@ -1339,7 +1412,7 @@ dialog::backdrop {
   height: 22px;
   padding: 0 7px;
   border-radius: 999px;
-  background: rgba(31, 36, 33, 0.07);
+  background: rgb(var(--ink-rgb) / 0.07);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.8333;
@@ -1415,7 +1488,7 @@ dialog::backdrop {
   padding: 0;
   list-style: none;
   border-radius: 18px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
 }
 .done-items > li + li {
@@ -1576,7 +1649,7 @@ dialog::backdrop {
   display: none;
 }
 .jf input:checked + span {
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
   color: var(--ink);
 }
@@ -1643,7 +1716,7 @@ dialog::backdrop {
   width: 14px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(31, 36, 33, 0.12);
+  background: rgb(var(--ink-rgb) / 0.12);
 }
 .rh-bar i.on {
   background: var(--ink);
@@ -1664,15 +1737,15 @@ dialog::backdrop {
     4px 22px 30px -12px oklch(0 0 0 / 0.35);
 }
 .week.drop-ready {
-  box-shadow: 0 0 0 1px rgba(31, 36, 33, 0.08);
+  box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.08);
 }
 .week.drop-ready .week-day {
-  outline: 1.5px dashed rgba(31, 36, 33, 0.22);
+  outline: 1.5px dashed rgb(var(--ink-rgb) / 0.22);
   outline-offset: -3px;
 }
 .week.drop-ready .week-day.drop-over {
   outline: 2px solid var(--ink);
-  background: rgba(255, 255, 255, 0.9);
+  background: rgb(var(--surface-rgb) / 0.9);
 }
 
 /* ---------- Search ---------- */
@@ -1697,9 +1770,9 @@ dialog::backdrop {
   width: 100%;
   min-height: 3rem;
   padding: 0 16px 0 42px;
-  border: 1px solid rgba(31, 36, 33, 0.16);
+  border: 1px solid rgb(var(--ink-rgb) / 0.16);
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 1rem; /* 16px keeps iOS from zooming in */
@@ -1718,7 +1791,7 @@ dialog::backdrop {
 .search-list mark {
   border-radius: 3px;
   background: rgba(255, 226, 122, 0.75);
-  color: inherit;
+  color: var(--note-ink); /* dark on yellow in both themes */
 }
 .search-extra {
   display: block;
@@ -1758,7 +1831,7 @@ dialog::backdrop {
   padding: 0;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
   color: var(--ink-2);
   cursor: pointer;
@@ -1790,6 +1863,49 @@ dialog::backdrop {
     color: var(--ink);
   }
 }
+.theme-pick {
+  min-width: 0;
+  margin: 4px 0 18px;
+  padding: 0;
+  border: 0;
+}
+.theme-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.06);
+}
+.theme-seg label {
+  position: relative;
+}
+.theme-seg input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.theme-seg span {
+  display: grid;
+  place-items: center;
+  min-height: 2.5rem;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  pointer-events: none;
+}
+.theme-seg input:checked + span {
+  background: var(--surface);
+  box-shadow: var(--shadow-border);
+  color: var(--ink);
+}
+.theme-seg input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 .vessel-list {
   min-width: 0;
   display: grid;
@@ -1806,7 +1922,7 @@ dialog::backdrop {
   gap: 4px;
   padding: 8px 4px 10px;
   border-radius: 16px;
-  background: rgba(31, 36, 33, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
   cursor: pointer;
 }
 .vessel-opt input {
@@ -1830,7 +1946,7 @@ dialog::backdrop {
   line-height: 1.25;
 }
 .vessel-opt:has(input:checked) {
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 2px var(--ink);
 }
 .vessel-opt:has(input:checked) span {
@@ -1850,8 +1966,8 @@ dialog::backdrop {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #c25e14;
-  box-shadow: 0 0 0 2px #fff;
+  background: var(--due);
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 /* ---------- Undo toast ---------- */
@@ -1867,7 +1983,7 @@ dialog::backdrop {
   padding: 4px 4px 4px 18px;
   border-radius: 999px;
   background: var(--ink);
-  color: #fff;
+  color: var(--bg);
   font-size: 0.875rem;
   box-shadow: 0 8px 24px -8px oklch(0 0 0 / 0.3);
   translate: -50% 8px;
@@ -1897,7 +2013,7 @@ body:has(.room.at-wall) .toast {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #fff;
+  color: var(--bg);
   font: inherit;
   font-weight: 500;
   text-decoration: underline;
@@ -1913,18 +2029,18 @@ body:has(.room.at-wall) .toast {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgb(var(--bg-rgb) / 0.7);
   cursor: pointer;
 }
 .toast-undo:focus-visible,
 .toast-close:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--bg);
   outline-offset: -4px;
 }
 @media (hover: hover) {
   .toast-undo:hover,
   .toast-close:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgb(var(--bg-rgb) / 0.12);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1953,7 +2069,7 @@ body:has(.room.at-wall) .toast {
   flex: 1 1 0;
   min-height: 2.5rem;
   padding: 0 10px;
-  border: 1px solid rgba(31, 36, 33, 0.14);
+  border: 1px solid rgb(var(--ink-rgb) / 0.14);
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
@@ -1966,7 +2082,7 @@ body:has(.room.at-wall) .toast {
 .result-btn[aria-pressed='true'] {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--bg);
 }
 .result-btn:focus-visible {
   outline: 2px solid var(--ink);
@@ -1974,7 +2090,7 @@ body:has(.room.at-wall) .toast {
 }
 @media (hover: hover) {
   .result-btn:not([aria-pressed='true']):hover {
-    background: #fff;
+    background: var(--surface);
   }
 }
 .done-unpost {
@@ -2007,7 +2123,7 @@ body:has(.room.at-wall) .toast {
   padding: 0 18px 0 14px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
   color: var(--ink);
   font: inherit;
@@ -2095,7 +2211,7 @@ body:has(.room.at-wall) .toast {
   margin: 0 0 18px;
   padding: 4px;
   border-radius: 18px;
-  background: rgba(31, 36, 33, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
 }
 .plan-day {
   display: flex;
@@ -2106,7 +2222,7 @@ body:has(.room.at-wall) .toast {
   padding: 8px 0 7px;
   border: 1px solid transparent;
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-border);
   color: var(--ink);
   font: inherit;
@@ -2220,7 +2336,7 @@ body:has(.room.at-wall) .toast {
 .chip-new {
   min-height: 2.5rem;
   padding: 0 14px;
-  border: 1px dashed rgba(31, 36, 33, 0.28);
+  border: 1px dashed rgb(var(--ink-rgb) / 0.28);
   border-radius: 999px;
   background: transparent;
   color: var(--ink-2);
@@ -2249,9 +2365,9 @@ body:has(.room.at-wall) .toast {
   min-width: 0;
   min-height: 2.75rem;
   padding: 0 14px;
-  border: 1px solid rgba(31, 36, 33, 0.16);
+  border: 1px solid rgb(var(--ink-rgb) / 0.16);
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
@@ -2305,9 +2421,9 @@ body:has(.room.at-wall) .toast {
   min-width: 0;
   min-height: 2.75rem;
   padding: 0 14px;
-  border: 1px solid rgba(31, 36, 33, 0.16);
+  border: 1px solid rgb(var(--ink-rgb) / 0.16);
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
@@ -2343,8 +2459,8 @@ body:has(.room.at-wall) .toast {
 }
 .theme-del.armed {
   padding: 0 14px;
-  background: rgba(179, 38, 30, 0.08);
-  color: #b3261e;
+  background: rgb(var(--danger-rgb) / 0.08);
+  color: var(--danger);
 }
 @media (hover: hover) {
   .theme-del:hover,
@@ -2352,7 +2468,7 @@ body:has(.room.at-wall) .toast {
     color: var(--ink);
   }
   .theme-del.armed:hover {
-    color: #b3261e;
+    color: var(--danger);
   }
 }
 .theme-empty {
@@ -2388,5 +2504,5 @@ body:has(.room.at-wall) .toast {
   width: 1px;
   height: 16px;
   margin: 0 4px;
-  background: rgba(31, 36, 33, 0.14);
+  background: rgb(var(--ink-rgb) / 0.14);
 }

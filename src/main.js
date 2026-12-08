@@ -43,6 +43,21 @@ function useVessel(id) {
   canvas.setAttribute('aria-label', `A ${vesselName(id).toLowerCase()} of sticky notes, one per idea. Drag it to shake.`);
 }
 useVessel(localStorage.getItem(VESSEL) ?? 'jar');
+
+/* Light or dark: follows the system ("auto") unless you pick one. The <head>
+   script already set data-theme before the first paint; this keeps it current. */
+const THEME = 'shook:theme';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeChoice = () => localStorage.getItem(THEME) ?? 'auto';
+function applyTheme() {
+  const t = themeChoice();
+  const dark = t === 'dark' || (t === 'auto' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1C1B19' : '#F7F6F3';
+  scene.setDark(dark);
+}
+applyTheme();
+systemDark.addEventListener('change', applyTheme);
 // Dev only: __jar.timeScale = 0.1 replays every motion at a tenth of the speed.
 if (import.meta.env.DEV) window.__jar = scene;
 reducedQuery.addEventListener('change', (e) => scene.setReducedMotion(e.matches));
@@ -1297,12 +1312,15 @@ function renderVessels() {
     list.append(label);
   }
 }
+const drawPreviews = () => {
+  for (const c of $('vesselList').querySelectorAll('canvas')) drawContainerPreview(c, c.previousElementSibling.value);
+};
 $('vesselBtn').addEventListener('click', async () => {
   if (scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
   renderVessels();
+  for (const r of $('themePick').querySelectorAll('input')) r.checked = r.value === themeChoice();
   await openDialog(vesselSheet);
-  // Drawn once they have a size on screen.
-  for (const c of $('vesselList').querySelectorAll('canvas')) drawContainerPreview(c, c.previousElementSibling.value);
+  drawPreviews(); // once they have a size on screen
   $('vesselList').querySelector('input:checked')?.focus();
 });
 $('vesselList').addEventListener('change', (e) => {
@@ -1312,6 +1330,13 @@ $('vesselList').addEventListener('change', (e) => {
   renderNav(); // the tab's new name has a new width
   sound.seat();
   say(`Your notes are in the ${vesselName(id).toLowerCase()} now.`);
+});
+$('themePick').addEventListener('change', (e) => {
+  localStorage.setItem(THEME, e.target.value);
+  applyTheme();
+  drawPreviews();
+  const label = { auto: 'Light or dark follows your device.', light: 'Light room.', dark: 'Dark room.' };
+  say(label[e.target.value]);
 });
 $('vesselDone').addEventListener('click', () => closeDialog(vesselSheet).then(() => $('vesselBtn').focus()));
 vesselSheet.addEventListener('cancel', (e) => {
@@ -1388,7 +1413,7 @@ dataSheet.addEventListener('click', (e) => {
 
 function dataMessage(msg, error = false) {
   dataStatus.textContent = msg;
-  dataStatus.style.color = error ? '#b3261e' : '';
+  dataStatus.style.color = error ? 'var(--danger)' : '';
 }
 
 $('backupBtn').addEventListener('click', async () => {

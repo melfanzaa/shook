@@ -1,6 +1,6 @@
 import Matter from 'matter-js';
 import { isDusty } from './store.js';
-import { VESSELS } from './vessels.js';
+import { VESSELS, G, W, T, E, O, setGlassDark } from './vessels.js';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
@@ -335,6 +335,16 @@ export class JarScene {
     this.papers.push(body);
     Composite.add(this.engine.world, body);
     return body;
+  }
+
+  // Shadows on the wall: soft ink on the light wall, deeper black on the dark one.
+  sh(a) {
+    return this.dark ? `rgba(0,0,0,${Math.min(1, a * 2.2)})` : `rgba(31,36,33,${a})`;
+  }
+
+  setDark(dark) {
+    this.dark = dark;
+    setGlassDark(dark);
   }
 
   setReducedMotion(v) {
@@ -1076,9 +1086,9 @@ export class JarScene {
       ctx.scale(1, 0.08);
       const cr = (this.v.hw + 4) * sc;
       const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, cr);
-      cg.addColorStop(0, `rgba(31,36,33,${0.2 * contact})`);
-      cg.addColorStop(0.6, `rgba(31,36,33,${0.09 * contact})`);
-      cg.addColorStop(1, 'rgba(31,36,33,0)');
+      cg.addColorStop(0, this.sh(0.2 * contact));
+      cg.addColorStop(0.6, this.sh(0.09 * contact));
+      cg.addColorStop(1, this.sh(0));
       ctx.fillStyle = cg;
       ctx.beginPath();
       ctx.arc(0, 0, cr, 0, Math.PI * 2);
@@ -1115,7 +1125,7 @@ export class JarScene {
     const face = 9 * sc;
     ctx.save();
     // Soft shadow the plank casts on the wall below it.
-    ctx.shadowColor = 'rgba(31,36,33,0.16)';
+    ctx.shadowColor = this.sh(0.16);
     ctx.shadowBlur = 10 * sc;
     ctx.shadowOffsetY = 5 * sc;
     ctx.fillStyle = '#c9ab80';
@@ -1150,35 +1160,35 @@ export class JarScene {
 
   drawBackGlass(ctx) {
     const g = ctx.createLinearGradient(-S.hw, 0, S.hw, 0);
-    g.addColorStop(0, 'rgba(255,255,255,0.62)');
-    g.addColorStop(0.16, 'rgba(255,255,255,0.22)');
-    g.addColorStop(0.62, 'rgba(255,255,255,0.12)');
-    g.addColorStop(1, 'rgba(255,255,255,0.46)');
+    g.addColorStop(0, W(0.62));
+    g.addColorStop(0.16, W(0.22));
+    g.addColorStop(0.62, W(0.12));
+    g.addColorStop(1, W(0.46));
     ctx.fillStyle = g;
     ctx.fill(this.outerPath);
-    ctx.fillStyle = 'rgba(206,222,214,0.16)';
+    ctx.fillStyle = T('206,222,214', 0.16);
     ctx.fill(this.outerPath);
 
     // The inside of the base, seen through the front.
     const by = S.bottom - S.base;
     ctx.beginPath();
     ctx.ellipse(0, by, S.hw - S.glass - 10, 9, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillStyle = W(0.3);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(60,80,70,0.07)';
+    ctx.strokeStyle = O(0.07);
     ctx.lineWidth = 1;
     ctx.stroke();
 
     // Back edge of the lip.
     ctx.beginPath();
     ctx.ellipse(0, S.lipTop + 2, S.nw + 3, 6, 0, Math.PI, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(60,80,70,0.12)';
+    ctx.strokeStyle = O(0.12);
     ctx.stroke();
   }
 
   drawPapers(ctx) {
     const d = this.dpr;
-    ctx.shadowColor = 'rgba(31,36,33,0.2)';
+    ctx.shadowColor = this.sh(0.2);
     ctx.shadowBlur = 2 * d * this.scale;
     for (const b of this.papers) {
       const p = b.paper;
@@ -1230,11 +1240,11 @@ export class JarScene {
     // spreads as the sheet lifts. Offsets are in screen pixels.
     const px = this.dpr * this.scale * sl.s;
     ctx.fillStyle = sl.color;
-    ctx.shadowColor = `rgba(31,36,33,${0.05 + 0.07 * sl.lift})`;
+    ctx.shadowColor = this.sh(0.05 + 0.07 * sl.lift);
     ctx.shadowBlur = (2 + 14 * sl.lift) * px;
     ctx.shadowOffsetY = (1 + 6 * sl.lift) * px;
     ctx.fill(silhouette);
-    ctx.shadowColor = `rgba(31,36,33,${0.12 - 0.04 * sl.lift})`;
+    ctx.shadowColor = this.sh(0.12 - 0.04 * sl.lift);
     ctx.shadowBlur = 1.5 * px;
     ctx.shadowOffsetY = 0.5 * px;
     ctx.fill(silhouette);
@@ -1377,29 +1387,29 @@ export class JarScene {
 
     // Thick glass base
     const bg = ctx.createLinearGradient(0, by - 4, 0, bottom);
-    bg.addColorStop(0, 'rgba(255,255,255,0.0)');
-    bg.addColorStop(0.35, 'rgba(214,228,220,0.45)');
-    bg.addColorStop(0.85, 'rgba(236,244,240,0.7)');
-    bg.addColorStop(1, 'rgba(160,180,170,0.4)');
+    bg.addColorStop(0, W(0.0));
+    bg.addColorStop(0.35, T('214,228,220', 0.45));
+    bg.addColorStop(0.85, T('236,244,240', 0.7));
+    bg.addColorStop(1, T('160,180,170', 0.4));
     ctx.fillStyle = bg;
     ctx.fillRect(-hw, by - 4, hw * 2, S.base + 6);
 
     // Edges look darker where you see through more glass.
     const eg = ctx.createLinearGradient(-hw, 0, hw, 0);
-    eg.addColorStop(0, 'rgba(90,115,102,0.26)');
-    eg.addColorStop(0.07, 'rgba(90,115,102,0.0)');
-    eg.addColorStop(0.93, 'rgba(90,115,102,0.0)');
-    eg.addColorStop(1, 'rgba(90,115,102,0.3)');
+    eg.addColorStop(0, E(0.26));
+    eg.addColorStop(0.07, E(0.0));
+    eg.addColorStop(0.93, E(0.0));
+    eg.addColorStop(1, E(0.3));
     ctx.fillStyle = eg;
     ctx.fillRect(-hw, S.lipTop, hw * 2, bottom - S.lipTop);
 
     // Specular streaks
     const streak = (x, w, y0, y1, alpha) => {
       const sg = ctx.createLinearGradient(0, y0, 0, y1);
-      sg.addColorStop(0, 'rgba(255,255,255,0)');
-      sg.addColorStop(0.18, `rgba(255,255,255,${alpha})`);
-      sg.addColorStop(0.75, `rgba(255,255,255,${alpha * 0.8})`);
-      sg.addColorStop(1, 'rgba(255,255,255,0)');
+      sg.addColorStop(0, W(0));
+      sg.addColorStop(0.18, W(alpha));
+      sg.addColorStop(0.75, W(alpha * 0.8));
+      sg.addColorStop(1, W(0));
       ctx.fillStyle = sg;
       roundRect(ctx, x, y0, w, y1 - y0, w / 2);
       ctx.fill();
@@ -1417,7 +1427,7 @@ export class JarScene {
     const p3 = { x: -hw + 12, y: S.shoulderY + 4 };
     ctx.moveTo(p0.x, p0.y);
     ctx.bezierCurveTo(p0.x, p0.y + 18, p3.x, p3.y - 28, p3.x, p3.y);
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.strokeStyle = W(0.7);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -1425,15 +1435,15 @@ export class JarScene {
     // Base rim highlight (front half of an ellipse)
     ctx.beginPath();
     ctx.ellipse(0, by, hw - S.glass - 8, 8, 0, 0.15, Math.PI - 0.15);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.strokeStyle = W(0.75);
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
     // Glass thickness: dark outer line, bright inner line.
-    ctx.strokeStyle = 'rgba(55,72,63,0.2)';
+    ctx.strokeStyle = O(0.2);
     ctx.lineWidth = 1.2;
     ctx.stroke(this.outerPath);
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.strokeStyle = W(0.45);
     ctx.lineWidth = 1;
     ctx.stroke(this.innerPath);
 
@@ -1441,28 +1451,28 @@ export class JarScene {
     const lw = S.nw + 5;
     roundRect(ctx, -lw, S.lipTop, lw * 2, 12, 5);
     const lg = ctx.createLinearGradient(-lw, 0, lw, 0);
-    lg.addColorStop(0, 'rgba(160,180,170,0.5)');
-    lg.addColorStop(0.18, 'rgba(255,255,255,0.8)');
-    lg.addColorStop(0.5, 'rgba(240,246,243,0.35)');
-    lg.addColorStop(0.85, 'rgba(255,255,255,0.65)');
-    lg.addColorStop(1, 'rgba(150,170,160,0.5)');
+    lg.addColorStop(0, T('160,180,170', 0.5));
+    lg.addColorStop(0.18, W(0.8));
+    lg.addColorStop(0.5, T('240,246,243', 0.35));
+    lg.addColorStop(0.85, W(0.65));
+    lg.addColorStop(1, T('150,170,160', 0.5));
     ctx.fillStyle = lg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(55,72,63,0.18)';
+    ctx.strokeStyle = O(0.18);
     ctx.lineWidth = 0.9;
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(-lw + 6, S.lipTop + 3);
     ctx.lineTo(-lw + 30, S.lipTop + 3);
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.strokeStyle = W(0.9);
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
     // Thread ring just below the lip
     roundRect(ctx, -S.nw - 1, S.lipTop + 14, (S.nw + 1) * 2, 5, 2.5);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillStyle = W(0.35);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(55,72,63,0.1)';
+    ctx.strokeStyle = O(0.1);
     ctx.stroke();
   }
 
