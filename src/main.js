@@ -4,7 +4,7 @@ import { PaperSound } from './audio.js';
 import { needsMotionPermission, requestMotionPermission, listenToMotion } from './motion.js';
 
 import { formatFor, pickHooks } from './prompts.js';
-import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief } from './store.js';
+import { dealFreshExamples, openIdeas, wallIdeas, doneIdeas, deleteIdea, putIdea, exportIdeas, importIdeas, allIdeas, addIdea, getIdea, updateIdea, emptyBrief, isDusty, ageDays } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('jar');
@@ -112,6 +112,22 @@ async function backInJar(idea) {
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 const homeHint = isTouch ? 'Shake your phone, or drag the jar.' : 'Drag the jar, or click Shake.';
 
+/* First visits: the hint line walks through shake → brief → wall, then gets
+   out of the way. Done after the first brief is pinned or copied, or on the
+   fourth visit, whichever comes first. */
+const WELCOMED = 'shook:welcomed';
+const VISITS = 'shook:visits';
+const visits = Number(localStorage.getItem(VISITS) ?? 0) + 1;
+localStorage.setItem(VISITS, String(visits));
+if (visits > 3) localStorage.setItem(WELCOMED, '1');
+let firstRun = !localStorage.getItem(WELCOMED);
+function welcomeDone() {
+  if (!firstRun) return;
+  firstRun = false;
+  localStorage.setItem(WELCOMED, '1');
+}
+const tipShake = () => `New here? ${isTouch ? 'Shake your phone or tap Shake' : 'Click Shake or drag the jar'}, and an idea comes out.`;
+
 // Fresh random examples on every visit, on top of your own ideas.
 const EXAMPLES_PER_VISIT = 20;
 
@@ -126,6 +142,7 @@ async function init() {
   scene.setIdeas(ideas, { settle: true });
   renderCount();
   renderWall();
+  if (firstRun && ideas.length) hint.textContent = tipShake();
   if (location.hash === '#wall') setView(true, { instant: true });
   const shared = takeShared();
   if (shared) openIdeaSheet(null, { text: shared });
@@ -190,11 +207,12 @@ function showClose(on) {
 }
 
 function showHome() {
+  showDust(null);
   showClose(false);
   const hadFocus = revealActions.contains(document.activeElement) || noteTools.contains(document.activeElement);
   revealActions.hidden = true;
   homeActions.hidden = false;
-  hint.textContent = ideas.length ? homeHint : 'Add your first idea to fill the jar.';
+  hint.textContent = !ideas.length ? 'Add your first idea to fill the jar.' : firstRun ? tipShake() : homeHint;
   if (hadFocus) $('shake').focus();
 }
 
@@ -203,9 +221,70 @@ function showReveal() {
   homeActions.hidden = true;
   revealActions.hidden = false;
   showClose(true);
-  hint.textContent = `${isTouch ? 'Tap' : 'Click'} the note to make a brief.`;
+  hint.textContent = firstRun
+    ? 'Next: make a brief from it. Or put it back for another day.'
+    : `${isTouch ? 'Tap' : 'Click'} the note to make a brief.`;
   if (hadFocus) $('makeBrief').focus();
+  const idea = ideas.find((i) => i.id === scene.revealed?.id);
+  showDust(idea && isDusty(idea) ? idea : null);
 }
+
+/* Dust: a note untouched for a month comes out faded, with a quiet choice.
+   Keep makes it fresh again; Let it go deletes it (with undo). */
+let dustIdea = null;
+function showDust(idea) {
+  dustIdea = idea;
+  $('dust').hidden = !idea;
+  hint.hidden = Boolean(idea);
+  if (!idea) return;
+  const d = ageDays(idea);
+  $('dustText').textContent = `In the jar for ${d} days.`;
+  say(`This idea has been in the jar for ${d} days. Keep it, or let it go.`);
+}
+
+$('dustKeep').addEventListener('click', async () => {
+  const idea = dustIdea;
+  if (!idea || scene.busy) return;
+  let saved;
+  try {
+    saved = await updateIdea(idea.id, { sample: false });
+  } catch {
+    $('dustText').textContent = "Couldn't save. Try again.";
+    return;
+  }
+  if (!saved) return;
+  ideas = ideas.map((i) => (i.id === saved.id ? saved : i));
+  scene.updateRevealed(saved); // its colour comes back
+  showDust(null);
+  hint.textContent = 'Kept. It’s fresh again.';
+  $('makeBrief').focus();
+  say('Kept. The idea is fresh again.');
+});
+
+$('dustGo').addEventListener('click', async () => {
+  const idea = dustIdea;
+  if (!idea || scene.busy) return;
+  const gone = (await getIdea(idea.id).catch(() => null)) ?? idea;
+  try {
+    await deleteIdea(idea.id);
+  } catch {
+    $('dustText').textContent = "Couldn't remove it. Try again.";
+    return;
+  }
+  scene.discardRevealed();
+  ideas = ideas.filter((i) => i.id !== idea.id);
+  renderCount();
+  showHome();
+  $('shake').focus();
+  hint.textContent = 'Let go. One less thing in the jar.';
+  say(`Idea let go. ${countText(ideas.length)}.`);
+  toast('Idea let go.', async () => {
+    await putIdea(gone);
+    await backInJar(gone);
+    hint.textContent = homeHint;
+    say(`Idea back in the jar. ${countText(ideas.length)}.`);
+  });
+});
 
 async function revealOne(id) {
   if (atWall || scene.busy || scene.revealed || document.querySelector('dialog[open]')) return;
@@ -1216,7 +1295,7 @@ function fillBrief(idea) {
   shuffleHooks({ stagger: false });
   renderChips($('chipsPoints'), f.points, (t) => insertStarter(pointTarget(), t));
   renderChips($('chipsCta'), f.ctas, (t) => insertStarter(fields.cta, t));
-  briefSaved.textContent = '';
+  briefSaved.textContent = firstRun ? 'Tap a starter to begin. When it’s ready, put it on the wall.' : '';
   renderStamp({ animate: false });
   briefForm.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
   // New pins default to today.
@@ -1462,6 +1541,7 @@ briefForm.addEventListener('submit', async (e) => {
     /* Copied anyway; it stays in the jar. */
   }
   await closeBrief({ gone: true });
+  welcomeDone();
   scene.discardRevealed();
   ideas = ideas.filter((i) => i.id !== id);
   renderCount();
@@ -1494,6 +1574,7 @@ $('toWall').addEventListener('click', async () => {
     return;
   }
   await closeBrief({ gone: true });
+  welcomeDone();
   scene.discardRevealed();
   ideas = ideas.filter((i) => i.id !== id);
   pinned = [idea, ...pinned.filter((i) => i.id !== id)];
@@ -1604,7 +1685,7 @@ function briefIcs(idea, day, b) {
 }
 
 function saveFile(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  const url = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -1613,6 +1694,136 @@ function saveFile(name, text, type) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/* ---------- Save the brief as an image: the note, handwritten, 1080×1350 ---------- */
+
+// Words into lines that fit `max` px wide.
+function wrapText(ctx, text, max) {
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width <= max || !line) line = next;
+      else {
+        out.push(line);
+        line = word;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+async function briefImage(idea, b) {
+  const W = 1080, H = 1350;
+  await Promise.all([
+    document.fonts.load('300 40px "Shantell Sans"'),
+    document.fonts.load('500 24px Geist'),
+  ]).catch(() => {});
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  // The wall: off-white with a fine dot grid.
+  ctx.fillStyle = '#F7F6F3';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(31, 36, 33, 0.13)';
+  for (let y = 22; y < H; y += 44) for (let x = 22; x < W; x += 44) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+
+  const hand = (px) => `300 ${px}px "Shantell Sans", "Comic Sans MS", cursive`;
+  const sans = (px) => `500 ${px}px Geist, system-ui, sans-serif`;
+  const f = formatFor(idea.platform);
+  const blocks = [];
+  const fields = [
+    ['Hook', b.hook],
+    ['Key points', b.points.filter((p) => p.trim()).map((p, i) => `${i + 1}. ${p}`).join('\n')],
+    ['CTA', b.cta],
+  ].filter(([, v]) => v && v.trim());
+
+  // Lay out at a scale; shrink until it fits the note.
+  const NW = 860, PAD = 64, MAXH = 1180;
+  let k = 1;
+  let height = 0;
+  for (; k > 0.5; k -= 0.05) {
+    blocks.length = 0;
+    const inner = NW - PAD * 2;
+    let y = PAD + 8;
+    ctx.font = sans(26 * k);
+    blocks.push({ font: sans(26 * k), color: 'rgba(43,43,43,0.6)', lines: [`${idea.platform} · ${f.name}`], lh: 34 * k, y });
+    y += 34 * k + 22 * k;
+    ctx.font = hand(58 * k);
+    const title = wrapText(ctx, idea.text, inner);
+    blocks.push({ font: hand(58 * k), color: '#2B2B2B', lines: title, lh: 72 * k, y });
+    y += title.length * 72 * k + 26 * k;
+    for (const [label, v] of fields) {
+      y += 18 * k;
+      blocks.push({ font: sans(24 * k), color: 'rgba(43,43,43,0.6)', lines: [label.toUpperCase()], lh: 32 * k, y, track: true });
+      y += 36 * k;
+      ctx.font = hand(38 * k);
+      const lines = wrapText(ctx, v, inner);
+      blocks.push({ font: hand(38 * k), color: '#2B2B2B', lines, lh: 50 * k, y });
+      y += lines.length * 50 * k;
+    }
+    height = y + PAD;
+    if (height <= MAXH) break;
+  }
+  const NH = Math.max(NW * 0.8, Math.min(height, MAXH));
+  const nx = (W - NW) / 2, ny = (H - NH) / 2;
+
+  // The note: slight tilt, soft contact shadow, a tape strip.
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate((-1.2 * Math.PI) / 180);
+  ctx.translate(-W / 2, -H / 2);
+  ctx.shadowColor = 'rgba(0,0,0,0.22)';
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 18;
+  ctx.fillStyle = COLORS[idea.platform] ?? COLORS.X;
+  ctx.beginPath();
+  ctx.roundRect(nx, ny, NW, NH, [4, 4, 36, 4]);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.save();
+  ctx.translate(W / 2, ny);
+  ctx.rotate((-3 * Math.PI) / 180);
+  ctx.fillRect(-90, -24, 180, 48);
+  ctx.restore();
+  ctx.textBaseline = 'top';
+  for (const bl of blocks) {
+    ctx.font = bl.font;
+    ctx.fillStyle = bl.color;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = bl.track ? '2px' : '0px';
+    bl.lines.forEach((line, i) => ctx.fillText(line, nx + PAD, ny + bl.y + i * bl.lh));
+  }
+  ctx.restore();
+  return new Promise((res) => c.toBlob(res, 'image/png'));
+}
+
+$('saveImage').addEventListener('click', async () => {
+  if (!briefIdea) return;
+  const blob = await briefImage(briefIdea, readBrief());
+  if (!blob) {
+    briefSaved.textContent = "Couldn't make the image.";
+    return;
+  }
+  const slug = briefIdea.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'brief';
+  const file = new File([blob], `${slug}.png`, { type: 'image/png' });
+  // On a phone the share sheet can save it to Photos; elsewhere it downloads.
+  if (isTouch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      briefSaved.textContent = 'Image ready.';
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+  }
+  saveFile(file.name, blob, 'image/png');
+  briefSaved.textContent = `Saved ${file.name}.`;
+  say(`Image saved: ${file.name}.`);
+});
 
 $('toCalendar').addEventListener('click', () => {
   if (!briefIdea) return;

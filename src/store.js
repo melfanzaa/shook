@@ -121,3 +121,9 @@ export async function dealFreshExamples(n) {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+// Dust: an idea nobody has touched for a month. Any save (edit, a brief
+// draft, Keep) counts as a touch; examples are dealt fresh, so never dusty.
+export const DUST_DAYS = 30;
+export const ageDays = (i) => Math.floor((Date.now() - (i.updatedAt ?? i.createdAt ?? Date.now())) / 864e5);
+export const isDusty = (i) => !i.done && !i.onWall && ageDays(i) >= DUST_DAYS;

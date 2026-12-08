@@ -1,4 +1,5 @@
 import Matter from 'matter-js';
+import { isDusty } from './store.js';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
@@ -35,6 +36,14 @@ const PLATFORM_COLORS = {
   TikTok: '#A9D8F5',
 };
 const colorFor = (platform) => PLATFORM_COLORS[platform] ?? PLATFORM_COLORS.X;
+// A dusty note: its colour mixed 45% toward a dull paper grey.
+function dusted(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c, g) => Math.round(c + (g - c) * 0.45);
+  const r = mix(n >> 16, 0xd8), g = mix((n >> 8) & 255, 0xd5), b = mix(n & 255, 0xcd);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+const paperColor = (idea) => (isDusty(idea) ? dusted(colorFor(idea.platform)) : colorFor(idea.platform));
 const INK = '#2B2B2B';
 const HAND = '"Shantell Sans", "Comic Sans MS", cursive';
 const PAPER_RADIUS = 0.8; // sticky notes have near-square corners
@@ -229,7 +238,7 @@ export class JarScene {
       const h = 20 + Math.random() * 5;
       this.addPaperBody((Math.random() - 0.5) * 160, -40 + Math.random() * 150, w, h, Math.random() * Math.PI, {
         ...idea,
-        color: colorFor(idea.platform),
+        color: paperColor(idea),
       });
     }
     if (settle) for (let i = 0; i < 360; i++) this.physicsStep(true);
