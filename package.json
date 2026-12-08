@@ -11,6 +11,7 @@
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "matter-js": "^0.20.0"
   },
   "devDependencies": {

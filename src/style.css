@@ -1210,41 +1210,54 @@ dialog::backdrop {
   }
 }
 
-/* An empty day: a blank taped note, drawn in pencil. */
+/* An empty day: the isometric "nothing planned" scene (src/emptyScene.js).
+   Strokes scale with the figure: --k = figure px / 380, set by ISO.fit. */
 .day-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 4px 0 8px;
+  padding: 0 0 8px;
   text-align: center;
 }
-.day-empty svg {
-  width: 120px;
-  height: 110px;
-  margin-bottom: 6px;
-  fill: none;
-  stroke-linecap: round;
+.iso {
+  --k: 1;
+  --iso-ink: #1f2421;
+  width: 210px;
+  aspect-ratio: 300 / 240;
+  margin: -6px 0 10px;
+}
+.iso svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.iso path {
+  vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.de-note {
-  fill: rgba(255, 255, 255, 0.55);
-  stroke: rgba(31, 36, 33, 0.28);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 5;
+.iso .o {
+  stroke: var(--iso-ink);
+  stroke-width: calc(3px * var(--k));
 }
-.de-line {
-  stroke: rgba(31, 36, 33, 0.14);
-  stroke-width: 1.5;
+.iso .dash {
+  stroke: var(--iso-ink);
+  stroke-width: calc(1.6px * var(--k));
+  fill: none;
+  stroke-linecap: butt;
+  stroke-dasharray: 5 4;
 }
-.de-curl {
-  stroke: rgba(31, 36, 33, 0.2);
-  stroke-width: 1.5;
-}
-.de-tape {
-  fill: rgba(31, 36, 33, 0.06);
-  stroke: rgba(31, 36, 33, 0.12);
-  stroke-width: 1;
-}
+.iso .ink { fill: var(--iso-ink); }
+.iso .paper { fill: #fff; }
+.iso .g1 { fill: #e4e4e4; }
+.iso .g2 { fill: #ccc; }
+.iso .cast { fill: #646464; }
+/* The note in X yellow: top, front, side and its back. */
+.iso .y0 { fill: #ffe27a; }
+.iso .y1 { fill: #f2cf55; }
+.iso .y2 { fill: #ddb83f; }
+.iso .y3 { fill: #f7d867; }
 .de-title {
   margin: 0;
   font-size: 0.9375rem;

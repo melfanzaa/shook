@@ -59,7 +59,7 @@ async function init() {
   try {
     await dealFreshExamples(EXAMPLES_PER_VISIT);
     ideas = await openIdeas();
-    pinned = await wallIdeas();
+    pinned = await datedWall();
   } catch {
     hint.textContent = "Ideas can't be saved in this browser.";
   }
@@ -321,6 +321,16 @@ addForm.addEventListener('submit', async (e) => {
 
 /* ---------- The wall: planned posts, above the jar ---------- */
 
+// Every pinned note has a day. Notes from before days existed land on today.
+async function datedWall() {
+  const today = dayKey(new Date());
+  const list = await wallIdeas();
+  for (const i of list.filter((n) => !n.planDate)) {
+    Object.assign(i, await updateIdea(i.id, { planDate: today }));
+  }
+  return list;
+}
+
 const COLORS = { X: '#FFE27A', Threads: '#FFB3C1', Instagram: '#FFC48A', TikTok: '#A9D8F5' };
 const room = $('room');
 const wallEl = $('wall');
@@ -360,7 +370,7 @@ function wallNote(idea) {
   return li;
 }
 
-/* Days: a planned post carries a local date ("2026-12-08") or none (someday). */
+/* Days: every planned post carries a local date ("2026-12-08"). */
 
 const dayKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -384,7 +394,7 @@ function dayName(key) {
 const dayLong = (key) => fromKey(key).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'short' });
 
 // The wall shows one day at a time, picked in the week strip. Overdue,
-// later and someday notes stay listed under it.
+// and later notes stay listed under it.
 let wallDay = null; // a day key from the strip; today when unset
 
 function currentDay() {
@@ -488,19 +498,26 @@ function groupEl(id, title, sub, list, extraClass = '') {
   return sec;
 }
 
-// Nothing on this day yet: an empty taped note, drawn in pencil.
+// Nothing on this day yet: a blank note hops off its pad and lands again.
+// One scene, loaded on first need and moved into whichever empty day shows.
+let emptyScene = null;
+let scenePromise = null;
 function emptyDay(k) {
   const box = document.createElement('div');
   box.className = 'day-empty';
-  box.innerHTML = `
-    <svg viewBox="0 0 120 110" aria-hidden="true">
-      <g transform="rotate(-4 60 58)">
-        <rect x="24" y="22" width="72" height="72" rx="3" class="de-note" />
-        <path d="M34 48h44M34 60h34M34 72h40" class="de-line" />
-        <path d="M80 94 q12 -2 16 -14" class="de-curl" />
-      </g>
-      <rect x="44" y="12" width="32" height="14" rx="1.5" transform="rotate(3 60 19)" class="de-tape" />
-    </svg>`;
+  if (emptyScene) box.append(emptyScene.el);
+  else {
+    // Same size as the scene, so nothing jumps when it arrives.
+    const slot = document.createElement('div');
+    slot.className = 'iso';
+    box.append(slot);
+    scenePromise ??= import('./emptyScene.js').then((m) => (emptyScene = m.createEmptyScene()));
+    scenePromise.then((sc) => {
+      if (!slot.isConnected) return;
+      slot.replaceWith(sc.el);
+      sc.attach();
+    });
+  }
   const p = document.createElement('p');
   p.className = 'de-title';
   p.textContent = `Nothing planned for ${k === nextDays().map(dayKey)[0] ? 'today' : dayName(k) === 'Tomorrow' ? 'tomorrow' : dayName(k)}.`;
@@ -529,11 +546,10 @@ function renderWall({ stuck } = {}) {
   }
   const late = pinned.filter((i) => i.planDate && i.planDate < days[0]);
   const later = pinned.filter((i) => i.planDate && i.planDate > days[6]);
-  const someday = pinned.filter((i) => !i.planDate);
   if (late.length) parts.push(groupEl('late', 'Still to post', 'from earlier days', late, 'late'));
   if (later.length) parts.push(groupEl('later', 'Later', '', later));
-  if (someday.length) parts.push(groupEl('someday', 'Someday', 'no day yet', someday));
   wallDays.replaceChildren(...parts);
+  if (emptyScene?.el.isConnected) emptyScene.attach();
   if (stuck) wallDays.querySelector(`[data-id="${stuck}"]`)?.classList.add('stuck');
   const badge = $('wallBadge');
   badge.hidden = n === 0;
@@ -716,7 +732,7 @@ $('restoreFile').addEventListener('change', async (e) => {
   try {
     await importIdeas(list);
     ideas = await openIdeas();
-    pinned = await wallIdeas();
+    pinned = await datedWall();
   } catch {
     dataMessage("Couldn't restore. Try again.", true);
     return;
@@ -876,11 +892,12 @@ function fillBrief(idea) {
   briefSaved.textContent = '';
   renderStamp({ animate: false });
   briefForm.style.setProperty('--note', COLORS[idea.platform] ?? COLORS.X);
-  briefDay = idea.planDate ?? null;
+  // New pins default to today.
+  briefDay = idea.planDate ?? dayKey(new Date());
   renderDayChips();
 }
 
-/* When to post: the next seven days, or someday. */
+/* When to post: one of the next seven days. */
 
 const dayChips = $('dayChips');
 let briefDay = null;
@@ -890,7 +907,6 @@ function renderDayChips() {
   const opts = keys.map((k) => [k, dayName(k)]);
   // A day that has passed (or is far off) stays visible while it's chosen.
   if (briefDay && !keys.includes(briefDay)) opts.unshift([briefDay, dayName(briefDay)]);
-  opts.push([null, 'Someday']);
   dayChips.replaceChildren(
     ...opts.map(([k, label]) => {
       const b = document.createElement('button');
@@ -919,11 +935,11 @@ async function pickDay(k) {
   }
   pinned = pinned.map((i) => (i.id === briefIdea.id ? briefIdea : i));
   // Follow the note to its new day, so it's there when the card turns back.
-  if (k && nextDays().map(dayKey).includes(k)) wallDay = k;
+  if (nextDays().map(dayKey).includes(k)) wallDay = k;
   renderWall();
   wallNoteEl = wallDays.querySelector(`[data-id="${briefIdea.id}"]`);
   wallNoteEl?.classList.add('away');
-  briefSaved.textContent = k ? `Planned for ${dayLong(k)}.` : 'Moved to someday.';
+  briefSaved.textContent = `Planned for ${dayLong(k)}.`;
 }
 
 // Where the open brief came from: the note in front of the jar, or a note on the wall.
@@ -1100,12 +1116,12 @@ $('toWall').addEventListener('click', async () => {
   renderCount();
   showHome();
   openWall();
-  if (idea.planDate) wallDay = idea.planDate;
+  wallDay = idea.planDate;
   renderWall({ stuck: id });
   // Land on the note's day, not just the top of the wall.
   wallDays.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'center' });
   setTimeout(() => sound.seat(), reduced() ? 0 : 760);
-  say(`Pinned to the wall for ${idea.planDate ? dayLong(idea.planDate) : 'someday'}.`);
+  say(`Pinned to the wall for ${dayLong(idea.planDate)}.`);
 });
 
 // Posted: the note comes off the wall and counts as done.
