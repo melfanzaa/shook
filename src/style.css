@@ -1775,6 +1775,26 @@ dialog::backdrop {
 .iso .y1 { fill: #f2cf55; }
 .iso .y2 { fill: #ddb83f; }
 .iso .y3 { fill: #f7d867; }
+/* The magnifying glass (src/searchScene.js): glass, glint and a pink handle. */
+.iso .lens { fill: #d6ecf8; stroke-width: calc(2px * var(--k)); }
+.iso .glint {
+  fill: none;
+  stroke: #fff;
+  stroke-width: calc(2.5px * var(--k));
+}
+.iso .p0 { fill: #ffb3c1; }
+.iso .p1 { fill: #f29aab; }
+.iso .p2 { fill: #df8597; }
+.search-empty {
+  margin: 28px auto 0;
+}
+.search-empty .iso {
+  width: 240px;
+}
+.search-empty .de-hint {
+  max-width: 30ch;
+  font-size: 0.9375rem;
+}
 .de-title {
   margin: 0;
   font-size: 0.9375rem;

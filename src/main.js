@@ -3302,16 +3302,46 @@ function searchRow({ idea, extra }, words, where, go) {
   return li;
 }
 
+// Nothing to find: a magnifying glass hops across a blank card.
+// One scene, loaded on first need, like the empty day on the wall.
+let searchScene = null;
+let searchScenePromise = null;
+function searchEmpty(text) {
+  const box = document.createElement('div');
+  box.className = 'day-empty search-empty';
+  if (searchScene) box.append(searchScene.el);
+  else {
+    const slot = document.createElement('div');
+    slot.className = 'iso';
+    box.append(slot);
+    searchScenePromise ??= import('./searchScene.js').then((m) => (searchScene = m.createSearchScene()));
+    searchScenePromise.then((sc) => {
+      if (!slot.isConnected) return;
+      slot.replaceWith(sc.el);
+      sc.attach();
+    });
+  }
+  const p = document.createElement('p');
+  p.className = 'de-hint';
+  p.textContent = text;
+  box.append(p);
+  return box;
+}
+function showSearchEmpty(text) {
+  searchList.replaceChildren(searchEmpty(text));
+  if (searchScene?.el.isConnected) searchScene.attach();
+}
+
 function renderSearch() {
   const words = fold(searchInput.value).split(/\s+/).filter(Boolean);
   const total = found.jar.length + found.wall.length + found.posted.length;
   if (!words.length) {
-    const p = document.createElement('p');
-    p.className = 'done-empty';
-    p.textContent = total
-      ? `Type a word to look through ${total} ${plural.select(total) === 'one' ? 'idea' : 'ideas'} and their briefs.`
-      : 'Nothing to search yet. Add an idea first.';
-    searchList.replaceChildren(p);
+    if (total) {
+      const p = document.createElement('p');
+      p.className = 'done-empty';
+      p.textContent = `Type a word to look through ${total} ${plural.select(total) === 'one' ? 'idea' : 'ideas'} and their briefs.`;
+      searchList.replaceChildren(p);
+    } else showSearchEmpty('Nothing to search yet. Add an idea first.');
     searchStatus.textContent = '';
     return;
   }
@@ -3325,10 +3355,7 @@ function renderSearch() {
   const n = groups.reduce((sum, g) => sum + g[1].length, 0);
   searchStatus.textContent = n ? `${n} ${plural.select(n) === 'one' ? 'result' : 'results'}.` : 'No results.';
   if (!n) {
-    const p = document.createElement('p');
-    p.className = 'done-empty';
-    p.textContent = `Nothing matches “${searchInput.value.trim()}”. Try a shorter word.`;
-    searchList.replaceChildren(p);
+    showSearchEmpty(`Nothing matches “${searchInput.value.trim()}”. Try a shorter word.`);
     return;
   }
   searchList.replaceChildren(
